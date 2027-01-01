@@ -422,6 +422,10 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
       async remove(t, m) { T[t].filter(match(m)).forEach((r) => log("DELETE", t, r, null)); T[t] = T[t].filter((r) => !match(m)(r)); },
       async backup() { return this.load(); },
       async sync() { return "Mock-Modus: keine echte Abfrage."; },
+      async lookup(tag) {
+        return { player: { tag, name: "Testbewerber", th: 13, exp: 150, trophies: 3200, warStars: 640, donations: 210, received: 180, gold: 450000, games: 32000, warPref: "in", clan: null,
+          heroes: [{ name: "Barbarian King", level: 70, max: 100 }] }, battles: [{ at: iso(0.2), type: "HOME_VILLAGE", stars: 2, destruction: 76, th: 13 }] };
+      },
       async verify() { return false; },
     };
   };
@@ -486,6 +490,11 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
       async upsert(t, row, keys) { check(await sb.from(t).upsert(row, { onConflict: keys.join(",") })); },
       async remove(t, match) { check(await sb.from(t).delete().match(match)); },
       async sync() { const d = await call({ action: "sync" }); return d.warnings?.length ? "Aktualisiert, mit Hinweisen." : "Aktualisiert."; },
+      async lookup(tag) {
+        const d = await call({ action: "lookup", tag });
+        if (!d.player) throw new Error("Die Function in Supabase ist noch die alte Version.");
+        return d;
+      },
       async verify(tag, token) { return (await call({ action: "verify", tag, token })).ok; },
     };
   };
@@ -1204,9 +1213,41 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 
 </script>
 <script>
+/* Bewerber-Check: Spielertag nachschlagen. Zeigt nur Fakten aus der API, speichert nichts, entscheidet nichts. */
+(function (C) {
+  let tag = "", result = null, busy = false, error = "";
+  const TYPE = { HOME_VILLAGE: "Normal", RANKED: "Rangliste", LEGEND: "Legendenliga" };
+  const card = (label, value) => `<div class="card">${label}<span class="big">${value}</span></div>`;
+  function show(r) {
+    const p = r.player, b = r.battles;
+    const days = b && new Set(b.filter((x) => Date.parse(x.at) > Date.now() - 7 * C.DAY).map((x) => C.day(Date.parse(x.at)))).size;
+    const own = C.data.members.find((m) => m.tag === p.tag);
+    return `<h2>${C.esc(p.name)} <span class="mut">${C.esc(p.tag)}</span></h2>
+      ${own ? `<p class="warn">Schon bei euch erfasst: ${C.link(own)}${own.in_clan ? "" : " (hat den Clan verlassen)"}</p>` : ""}
+      <p>Aktueller Clan: <b>${p.clan ? C.esc(p.clan) : "keiner"}</b>. Kriegsbereit: <b>${p.warPref === "in" ? "ja" : p.warPref === "out" ? "nein" : "unbekannt"}</b>.</p>
+      <div class="stats">${card("Rathaus", C.num(p.th))}${card("Erfahrungslevel", C.num(p.exp))}${card("Kriegssterne (gesamt)", C.num(p.warStars))}${card("Spenden (Saison)", C.num(p.donations))}${card("Erhalten (Saison)", C.num(p.received))}${card("Clanstadt-Gold (gesamt)", C.num(p.gold))}${card("Clanspiel-Punkte (gesamt)", C.num(p.games))}${card("Trophäen", C.num(p.trophies))}</div>
+      <h2>Helden</h2>${p.heroes.length ? `<div class="card scroll"><table><tr><th>Held</th><th>Level</th><th>Höchstes im Spiel</th></tr>${p.heroes.map((h) => `<tr><td>${C.esc(h.name)}</td><td>${C.num(h.level)}</td><td>${C.num(h.max)}</td></tr>`).join("")}</table></div>` : '<p class="mut">Keine.</p>'}
+      <h2>Letzte Angriffe</h2>${b == null ? '<p class="warn">Kampflog nicht abrufbar.</p>' : !b.length ? '<p class="mut">Keine Angriffe im Log. Das heißt nicht sicher, dass nicht gespielt wird.</p>' : `<p>An <b>${days}</b> der letzten 7 Tage angegriffen (soweit im Log). Letzter Angriff: ${C.dtt(b[0].at)}.</p>
+      <div class="card scroll"><table><tr><th>Wann</th><th>Art</th><th>Sterne</th><th>%</th><th>Gegner-RH</th></tr>${b.slice(0, 15).map((x) => `<tr><td>${C.dtt(x.at)}</td><td>${TYPE[x.type] || C.esc(x.type)}</td><td>${C.num(x.stars)}</td><td>${C.num(x.destruction)}</td><td>${C.num(x.th)}</td></tr>`).join("")}</table></div>`}
+      <p class="mut">Das Kampflog enthält nur die letzten Kämpfe. Frühere Kriege und Raids in anderen Clans sind nicht abrufbar.</p>`;
+  }
+  C.views.bewerber = { title: "Bewerber-Check", render() {
+    return `<h2>Bewerber-Check</h2><form class="card row" data-form="lookup"><label>Spielertag<input name="tag" placeholder="#ABC123" value="${C.esc(tag)}" autocomplete="off" required></label><button class="p" ${busy ? "disabled" : ""}>${busy ? "Lädt …" : "Prüfen"}</button></form>
+      <p class="mut">Nichts davon wird gespeichert.</p>${error ? `<p class="bad">${C.esc(error)}</p>` : ""}${result ? show(result) : ""}`;
+  } };
+  C.forms.lookup = async (v) => {
+    if (busy) return;
+    tag = "#" + v.tag.toUpperCase().replace(/[\s#]/g, "").replace(/O/g, "0"); busy = true; error = ""; result = null; C.render();
+    try { result = await C.api.lookup(tag); } catch (e) { error = e.message; }
+    busy = false; C.render();
+  };
+})(window.CCC);
+
+</script>
+<script>
 /* Start, Navigation und Ereignisse */
 (function (C) {
-  const GROUPS = [["Start", ["dashboard", "statistik"]], ["Mitglieder", ["mitglieder", "vergleich"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht"]],
+  const GROUPS = [["Start", ["dashboard", "statistik"]], ["Mitglieder", ["mitglieder", "vergleich", "bewerber"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht"]],
     ["Spiele", ["spiele", "tipp"]], ["Einstellungen", ["verwaltung", "regeln", "backup"]]];
   C.render = () => {
     if (!C.data) return;
