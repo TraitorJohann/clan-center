@@ -297,6 +297,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         "Schlechter gilt sofort, besser erst nach 7 Tagen.",
       ]],
       ["Fair bleiben", [
+        "Normale Angriffe (Zeitpunkt, Sterne, Beute) werden nur zur Info erfasst und zählen nicht für den Wert.",
         "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
         "Urlaub oder keine Zeit? Vorher abmelden, dann gibt es keinen Nachteil.",
         "Niemand wird automatisch gekickt oder befördert. Das entscheidet immer die Leitung.",
@@ -327,7 +328,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
   C.mockApi = function () {
     const DAY = 864e5, now = Date.now(), iso = (ago) => new Date(now - ago * DAY).toISOString(), day = (ago) => C.day(now - ago * DAY);
     const T = { settings: [{ id: 1, clan_tag: "#TEST", clan_name: "Testclan", data: {}, last_sync: iso(0.05), warnings: [] }],
-      members: [], snapshots: [], wars: [], war_members: [], raids: [], raid_members: [], events: [], chat_marks: [], score_history: [], audit: [], absences: [], entries: [], war_plan: [], news: [] };
+      members: [], snapshots: [], wars: [], war_members: [], raids: [], raid_members: [], events: [], chat_marks: [], score_history: [], audit: [], absences: [], entries: [], war_plan: [], news: [], battles: [] };
     /* Name, Rolle, Rathaus, Kriegsangriffe je Krieg, Raid-Angriffe, Spenden pro Tag, Chat-Stufe */
     const people = [["Beispiel Falke", "leader", 16, 2, 6, 45, 2], ["Beispiel Luchs", "coLeader", 15, 2, 5, 30, 2], ["Beispiel Otter", "admin", 14, 2, 6, 55, 1],
       ["Beispiel Wolf", "member", 14, 2, 4, 14, 1], ["Beispiel Dachs", "member", 13, 1, 3, 8, 1], ["Beispiel Uhu", "member", 12, 2, 5, 22, 2],
@@ -361,6 +362,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     T.news.push({ id: ++id, day: day(1), title: "Nächster Krieg", text: "Start Freitag, bitte Status prüfen." });
     T.events.push({ id: ++id, at: iso(2), tag: "#T8", text: "Beispiel Igel ist dem Clan beigetreten" });
 
+    people.forEach((p, i) => { for (let k = 0; k < p[4] * 2; k++) T.battles.push({ tag: "#T" + i, at: iso(0.2 + k * 0.9 + i * 0.1), type: "HOME_VILLAGE", stars: 1 + ((i + k) % 3), destruction: 70, opp_th: p[2], loot: [{ name: "Gold", amount: 300000 }, { name: "Elixir", amount: 250000 }, { name: "Dark Elixir", amount: 2000 }] }); });
     const match = (m) => (row) => Object.entries(m).every(([k, v]) => row[k] === v);
     /* Protokoll wie in der echten Datenbank (dort übernehmen das Trigger) */
     const LOGGED = { entries: 1, absences: 1, chat_marks: 1, members: ["status", "watchlist", "adjust", "adjust_reason"], settings: ["clan_tag", "data"] };
@@ -421,7 +423,9 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
           sb.from("events").select("*").order("id", { ascending: false }).limit(300).then(check),
           sb.from("audit").select("*").order("id", { ascending: false }).limit(200).then(check)]);
         const data = Object.fromEntries(names.map((n, i) => [n, results[i]]));
-        return { ...data, settings: data.settings[0], snapshots: results[names.length], events: results[names.length + 1], audit: results[names.length + 2] };
+        /* Fehlt die Tabelle noch, läuft die Seite ohne Angriffe weiter */
+        const battles = await all("battles", "at,tag", ["at", new Date(Date.now() - 30 * 864e5).toISOString()]).catch(() => []);
+        return { ...data, battles, settings: data.settings[0], snapshots: results[names.length], events: results[names.length + 1], audit: results[names.length + 2] };
       },
       /* Alle Tabellen vollständig, ohne die Grenzen der normalen Anzeige */
       async backup() {
@@ -429,6 +433,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
           chat_marks: "tag,week,category", score_history: "tag,day", absences: "id", entries: "id", war_plan: "war_id,position,tag", news: "id", audit: "id" };
         const out = {};
         for (const [t, order] of Object.entries(spec)) out[t] = await all(t, order);
+        out.battles = await all("battles", "at,tag").catch(() => []);
         return out;
       },
       async insert(t, row) { check(await sb.from(t).insert(row)); },
@@ -1020,6 +1025,30 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     return `<h2>Wochenbericht (letzte 7 Tage)</h2><p class="mut">In Teile bis 120 Zeichen aufgeteilt, zum Einfügen in den Clanchat.</p>${lines.length ? messages(Rules.chunks(lines)) : '<p class="mut">Noch keine Daten für diese Woche.</p>'}`;
   } };
 
+  /* Normale Angriffe: nur zur Info, nicht Teil des Werts */
+  const loot = (list) => {
+    const sum = { Gold: 0, Elixier: 0, Dunkles: 0 };
+    for (const b of list) for (const r of b.loot || []) {
+      const n = String(r.name).toLowerCase();
+      const k = n.includes("dark") ? "Dunkles" : n.includes("gold") ? "Gold" : n.includes("elixir") ? "Elixier" : null;
+      if (k) sum[k] += Number(r.amount) || 0;
+    }
+    return sum;
+  };
+  C.views.angriffe = { title: "Angriffe", render() {
+    const all = C.data.battles || [], week = Date.now() - 7 * C.DAY;
+    if (!all.length) return '<h2>Angriffe</h2><p class="mut">Noch keine Angriffe erfasst. Nach dem nächsten Abruf erscheinen sie hier.</p>';
+    const rows = C.active().map((m) => {
+      const mine = all.filter((b) => b.tag === m.tag).sort((a, b) => +new Date(b.at) - +new Date(a.at));
+      return { m, last: mine[0]?.at, week: mine.filter((b) => +new Date(b.at) > week) };
+    }).sort((a, b) => +new Date(b.last || 0) - +new Date(a.last || 0));
+    return `<h2>Angriffe (7 Tage)</h2><p class="mut">Nur zur Info, zählt nicht für den Wert. Das Spiel liefert nur die letzten Kämpfe, die Zahlen sind deshalb Mindestwerte. Beute in Tausend.</p>
+      <div class="card scroll"><table><tr><th>Name</th><th>Letzter Angriff</th><th>Anzahl</th><th>Gold</th><th>Elixier</th><th>Dunkles</th></tr>${rows.map(({ m, last, week: w }) => {
+        const s = loot(w), k = (v) => C.num(Math.round(v / 1000));
+        return `<tr><td>${C.link(m)}</td><td>${last ? C.dtt(last) : "–"}</td><td>${w.length}</td><td>${k(s.Gold)}</td><td>${k(s.Elixier)}</td><td>${k(s.Dunkles)}</td></tr>`;
+      }).join("")}</table></div>`;
+  } };
+
   C.views.regeln = { title: "Regeln", render() {
     const s = C.data.settings.data;
     const link = window.CONFIG.MODE === "supabase" ? new URL("regeln.html", location.href.split("#")[0]).href : "";
@@ -1051,7 +1080,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 <script>
 /* Start, Navigation und Ereignisse */
 (function (C) {
-  const GROUPS = [["Start", ["dashboard"]], ["Mitglieder", ["mitglieder", "vergleich"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "vorfaelle", "bericht"]],
+  const GROUPS = [["Start", ["dashboard"]], ["Mitglieder", ["mitglieder", "vergleich"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht"]],
     ["Spiele", ["spiele", "tipp"]], ["Einstellungen", ["verwaltung", "regeln", "backup"]]];
   C.render = () => {
     if (!C.data) return;
