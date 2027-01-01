@@ -426,6 +426,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         return { player: { tag, name: "Testbewerber", th: 13, exp: 150, trophies: 3200, warStars: 640, donations: 210, received: 180, gold: 450000, games: 32000, warPref: "in", clan: null,
           heroes: [{ name: "Barbarian King", level: 70, max: 100 }] }, battles: [{ at: iso(0.2), type: "HOME_VILLAGE", stars: 2, destruction: 76, th: 13 }] };
       },
+      async rpc(name) { return name === "leader_games" ? { codes: [], quiz: [] } : "0000000000000000test"; },
       async verify() { return false; },
     };
   };
@@ -495,6 +496,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         if (!d.player) throw new Error("Die Function in Supabase ist noch die alte Version.");
         return d;
       },
+      async rpc(name, args) { return check(await sb.rpc(name, args)); },
       async verify(tag, token) { return (await call({ action: "verify", tag, token })).ok; },
     };
   };
@@ -1245,10 +1247,41 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 
 </script>
 <script>
+/* Leitung: persönliche Links für Mitglieder und Schätzfragen */
+(function (C) {
+  let info = null, error = "", loading = false, shown = null;
+  async function load() {
+    loading = true; error = "";
+    try { info = await C.api.rpc("leader_games"); } catch (e) { error = e.message; }
+    loading = false; C.render();
+  }
+  C.views.zugang = { title: "Mitgliederzugang", render() {
+    if (!info) { if (!loading && !error) setTimeout(load); return `<h2>Mitgliederzugang</h2>${error ? `<p class="bad">${C.esc(error)}</p><p class="mut">Wurde mitglieder.sql in Supabase ausgeführt?</p><p><button data-act="codeReload">Noch einmal</button></p>` : "<p>Lädt …</p>"}`; }
+    return `<h2>Mitgliederzugang</h2><p class="mut">Jeder bekommt seinen eigenen Link. Nur privat schicken, nie in den Clanchat. "Neuer Link" macht den alten ungültig.</p>
+      ${shown ? `<div class="card"><h3>Link für ${C.esc(shown.name)}</h3><p style="overflow-wrap:anywhere">${C.esc(shown.link)}</p><p class="mut">Wird nur jetzt angezeigt.</p><button class="p" data-act="copyText" data-text="${C.esc("Dein persönlicher Zugang zur Clanseite (nicht weitergeben): " + shown.link)}">Nachricht kopieren</button></div>` : ""}
+      <div class="card scroll" style="margin-top:10px"><table>${C.active().map((m) => { const has = info.codes.includes(m.tag); return `<tr><td>${C.esc(m.name)}<br><span class="mut">${has ? "hat einen Link" : "kein Zugang"}</span></td><td><button data-act="codeMake" data-tag="${C.esc(m.tag)}">${has ? "Neuer Link" : "Link erzeugen"}</button> ${has ? `<button data-act="codeRevoke" data-tag="${C.esc(m.tag)}">${C.armed === "rev" + m.tag ? "Wirklich?" : "Sperren"}</button>` : ""}</td></tr>`; }).join("")}</table></div>
+      <h2>Schätzfragen</h2><form class="card row" data-form="quizAdd"><label>Frage<input name="question" placeholder="Wie viele Truppen spenden wir bis Sonntag?" required></label><label>Schätzen bis<input type="date" name="closes" min="${C.day()}" value="${C.day(Date.now() + 2 * C.DAY)}" required></label><button class="p">Stellen</button></form>
+      ${info.quiz.map((q) => `<div class="card" style="margin-top:8px"><b>${C.esc(q.question)}</b><br><span class="mut">bis ${C.dt(q.closes)}${q.answer == null ? "" : ", Ergebnis " + C.num(q.answer)}</span>${q.answer == null ? `<form class="row" data-form="quizSolve" data-id="${q.id}"><label>Richtiges Ergebnis<input type="number" name="answer" min="0" max="2000000000" required></label><button>Auflösen</button></form>` : ""}<p><button data-act="quizDel" data-id="${q.id}">${C.armed === "quiz" + q.id ? "Wirklich löschen?" : "Löschen"}</button></p></div>`).join("")}`;
+  } };
+  const run = async (fn) => { try { await fn(); await load(); } catch (e) { C.toast(e.message); } };
+  C.actions.codeReload = load;
+  C.actions.codeMake = (b) => run(async () => {
+    const code = await C.api.rpc("make_code", { p_tag: b.dataset.tag });
+    shown = { name: C.member(b.dataset.tag).name, link: new URL("mitglied.html", location.href.split("#")[0].split("?")[0]).href + "#code=" + code };
+  });
+  C.actions.codeRevoke = (b) => { if (C.confirm("rev" + b.dataset.tag)) { shown = null; run(() => C.api.rpc("revoke_code", { p_tag: b.dataset.tag })); } };
+  C.actions.quizDel = (b) => { if (C.confirm("quiz" + b.dataset.id)) run(() => C.api.rpc("quiz_delete", { p_id: Number(b.dataset.id) })); };
+  C.forms.quizAdd = (v) => run(() => C.api.rpc("quiz_add", { p_question: v.question.trim(), p_closes: v.closes }));
+  C.forms.quizSolve = (v, f) => run(() => C.api.rpc("quiz_solve", { p_id: Number(f.dataset.id), p_answer: Math.round(+v.answer) }));
+  if (!C.actions.copyText) C.actions.copyText = (b) => C.copy(b.dataset.text);
+})(window.CCC);
+
+</script>
+<script>
 /* Start, Navigation und Ereignisse */
 (function (C) {
   const GROUPS = [["Start", ["dashboard", "statistik"]], ["Mitglieder", ["mitglieder", "vergleich", "bewerber"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht"]],
-    ["Spiele", ["spiele", "tipp"]], ["Einstellungen", ["verwaltung", "regeln", "backup"]]];
+    ["Spiele", ["spiele", "tipp"]], ["Einstellungen", ["verwaltung", "zugang", "regeln", "backup"]]];
   C.render = () => {
     if (!C.data) return;
     const hash = location.hash.slice(1), profile = hash.startsWith("m-");

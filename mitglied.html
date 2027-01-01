@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Clanseite</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#141019;--card:#211a2b;--line:#3a2f49;--fg:#f4eefb;--mut:#a99bbd;--gold:#f6b93b;--elixir:#d65cd6;--good:#5fd08a;--warn:#f6b93b;--bad:#ff7468;--grey:#8d86a0;--hd:"Lilita One",Impact,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Nunito Sans",system-ui,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding-inline:16px}
+.note{background:var(--elixir);color:#1b0820;font-weight:800;text-align:center;padding:6px 16px}
+header{background:linear-gradient(#35264a,#241a33);border-bottom:4px solid var(--gold)}
+h1{font:400 28px var(--hd);color:var(--gold);text-shadow:0 3px 0 #000a;margin:0;padding-top:12px}
+h2{font:400 22px var(--hd);margin:26px 0 10px}
+h3{font-size:16px;margin:0 0 6px}
+nav{display:flex;flex-wrap:wrap;gap:2px;padding-top:8px}
+nav a{color:var(--fg);text-decoration:none;font-weight:800;padding:8px 10px;border-radius:8px 8px 0 0}
+nav a[aria-current]{background:var(--gold);color:#231703}
+#sub{gap:6px;margin-top:10px}
+#sub a{text-decoration:none;font-weight:800;font-size:14px;color:var(--fg);background:#3d304f;border-radius:99px;padding:5px 12px}
+#sub a[aria-current]{background:var(--gold);color:#231703}
+a{color:var(--gold)}
+main{padding-bottom:40px;min-height:70vh}
+footer{color:var(--mut);font-size:13px;padding-bottom:24px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.stats{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.big{font:400 30px var(--hd);display:block}
+.mut{color:var(--mut)}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}.grey{color:var(--grey)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:currentColor;margin-right:6px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut);min-width:0}
+label.inline{flex-direction:row;align-items:center;gap:6px}
+input,select,textarea{font:inherit;color:var(--fg);background:#171220;border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}
+input[type=number]{width:100px}
+textarea{width:100%;min-height:70px}
+button{font:800 15px "Nunito Sans",system-ui,sans-serif;cursor:pointer;border:0;border-radius:8px;padding:8px 13px;background:#3d304f;color:var(--fg)}
+button.p,button[aria-pressed=true]{background:var(--gold);color:#231703}
+:focus-visible{outline:3px solid var(--elixir);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-size:13px}
+ul{list-style:none;padding:0;margin:0}
+li{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.tag{display:inline-block;border:1px solid currentColor;border-radius:99px;padding:0 8px;font-size:13px;margin-right:6px}
+.bar{display:grid;grid-template-columns:minmax(90px,30%) 1fr 56px;gap:8px;align-items:center;margin:6px 0}
+.bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar i{display:block;height:12px;background:#171220;border-radius:6px;overflow:hidden}
+.bar b{display:block;height:100%;background:linear-gradient(90deg,var(--elixir),var(--gold))}
+.bar em{font-style:normal;text-align:right}
+svg{width:100%;height:auto;display:block}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--gold);color:#231703;font-weight:800;padding:10px 16px;border-radius:10px;width:max-content;max-width:90vw}
+.bingo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bingo .card{display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;min-height:96px;padding:6px;overflow-wrap:anywhere;hyphens:auto}
+.bingo .done{background:var(--gold);color:#231703;font-weight:800;border-color:var(--gold)}
+.bingo.pick{grid-template-columns:1fr}
+.bingo.pick select{min-height:0;width:100%}
+details{margin:6px 0}summary{cursor:pointer;color:var(--gold);font-weight:800}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1 id="title">Clanseite</h1><nav id="nav"></nav></div></header>
+<main class="wrap" id="main"><p>Lädt …</p></main>
+<footer class="wrap">Inoffizielles Fanprojekt, nicht von Supercell unterstützt.</footer>
+<div id="toast" role="status" hidden></div>
+<script>
+window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.supabase.co", SUPABASE_KEY: "sb_publishable_TOlRahuln70KglOpaFazvg_-OQziLO8" };
+</script>
+<script>
+/* Bewertung und Ampel. Reine Funktionen ohne Oberfläche, damit man sie leicht prüfen kann. */
+(function (root) {
+  "use strict";
+  const DAY = 864e5;
+  const DEFAULTS = { weights: { krieg: 25, raid: 20, spenden: 15, angriffe: 15, chat: 15, spiele: 10 }, activeDays: 4, start: 50, donationCap: 250, gamesTarget: 4000 };
+  const config = (d) => ({ ...DEFAULTS, ...d, weights: { ...DEFAULTS.weights, ...(d && d.weights) } });
+  const ts = (s) => new Date(s).getTime();
+  const local = (t) => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const monday = (t) => { const x = new Date(t); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return local(x); };
+
+  const absent = (data, tag, t) => { const d = local(t); return data.absences.some((a) => a.tag === tag && a.from_day <= d && a.to_day >= d); };
+  const inGrace = (m, t) => !!m.grace_until && ts(m.grace_until) > t;
+
+  /* Gezählte Spenden (nichts wird hochgerechnet). fällt der Zähler (Saison-Reset), zählt der neue Stand */
+  function donations(data, tag, from, to) {
+    const all = data.snapshots.filter((s) => s.tag === tag && ts(s.at) <= to).sort((a, b) => ts(a.at) - ts(b.at));
+    /* Ausgangsstand ist der letzte Abruf vor dem Zeitraum, sonst der erste darin */
+    const before = all.filter((s) => ts(s.at) <= from && ts(s.at) >= from - DAY).pop();
+    const list = [...(before ? [before] : []), ...all.filter((s) => ts(s.at) > from)];
+    let sum = 0;
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1].donations, b = list[i].donations;
+      if (a != null && b != null) sum += b >= a ? b - a : b;
+    }
+    const span = list.length > 1 ? (ts(list[list.length - 1].at) - ts(list[0].at)) / DAY : 0;
+    return { sum, span };
+  }
+
+  /* Kriege: nur wenn aufgestellt. Abgemeldet oder unvollständig erfasst: fehlende Angriffe zählen nicht. */
+  const incomplete = (w, now) => w.state !== "warEnded" && ts(w.end_time) < now - DAY;
+  function war(data, tag, from, to) {
+    let used = 0, possible = 0, missed = 0, wars = 0, partial = 0;
+    for (const w of data.wars) {
+      const open = incomplete(w, to);
+      if ((w.state !== "warEnded" && !open) || ts(w.end_time) < from || ts(w.end_time) > to) continue;
+      const m = data.war_members.find((x) => x.war_id === w.id && x.tag === tag);
+      if (!m) continue;
+      const n = m.attacks.length;
+      /* Unvollständig ohne einen einzigen erfassten Angriff sagt nichts aus */
+      if (open && !n) continue;
+      const max = open || absent(data, tag, ts(w.start_time)) ? n : w.attacks_per_member;
+      if (open) partial++;
+      wars++; used += n; possible += max; missed += max - n;
+    }
+    return { used, possible, missed, wars, partial };
+  }
+
+  /* Letzte 4 Raid-Wochenenden, je höchstens 5 Angriffe gewertet */
+  function raid(data, member, to) {
+    const list = data.raids.filter((r) => r.state === "ended" && ts(r.end_time) <= to && ts(r.end_time) >= to - 35 * DAY)
+      .sort((a, b) => ts(b.start_time) - ts(a.start_time)).slice(0, 4);
+    let count = 0, sum = 0, attacks = 0, skipped = 0;
+    for (const r of list) {
+      const m = data.raid_members.find((x) => ts(x.raid_start) === ts(r.start_time) && x.tag === member.tag);
+      /* Die API nennt nur Angreifer. Wochenenden von vor der ersten Erfassung zählen deshalb für niemanden,
+         sonst bekämen Angreifer Punkte und Nicht-Angreifer gar keine Wertung */
+      if (ts(member.first_seen) > ts(r.start_time)) continue;
+      if (!m && absent(data, member.tag, ts(r.start_time))) continue;
+      const n = m ? m.attacks : 0;
+      count++; attacks += n; sum += Math.min(1, n / 5); if (!n) skipped++;
+    }
+    return { count, attacks, skipped, value: count ? (sum / count) * 100 : null };
+  }
+
+  /* Chat: letzte 4 Wochen. Nur Wochen, in denen die Leitung überhaupt etwas erfasst hat.
+     Mit Beteiligung 100, ohne 50. Nie erfasst = nicht gewertet. */
+  function chat(data, member, to) {
+    const first = monday(ts(member.first_seen));
+    let weeks = 0, active = 0;
+    for (let i = 0; i < 4; i++) {
+      const week = monday(to - i * 7 * DAY);
+      if (week < first || !data.chat_marks.some((c) => c.week === week)) continue;
+      weeks++;
+      if (data.chat_marks.some((c) => c.week === week && c.tag === member.tag)) active++;
+    }
+    return { weeks, active, value: weeks ? 50 + (active / weeks) * 50 : null };
+  }
+
+  /* Clanspiele laufen in der Regel vom 22. bis 28. eines Monats (8 Uhr UTC).
+     Punkte = Zuwachs der Gesamtpunkte in diesem Fenster. Macht niemand mit, wird nichts gewertet. */
+  function games(data, member, to) {
+    const t = new Date(to), periods = [];
+    for (let i = 0; i < 4 && periods.length < 2; i++) {
+      const start = Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - i, 22, 8), end = start + 6 * DAY;
+      if (end + DAY / 2 > to || end < to - 75 * DAY) continue;
+      const gain = (tag) => {
+        const list = data.snapshots.filter((s) => s.tag === tag && s.cg_total != null).sort((a, b) => ts(a.at) - ts(b.at));
+        const before = [...list].reverse().find((s) => ts(s.at) <= start + DAY / 2);
+        const after = [...list].reverse().find((s) => ts(s.at) <= end + DAY / 2);
+        return before && after && ts(after.at) > start + 3 * DAY ? after.cg_total - before.cg_total : null;
+      };
+      const points = gain(member.tag);
+      if (points == null || !data.members.some((m) => gain(m.tag) > 0)) continue;
+      if (!points && absent(data, member.tag, start + DAY)) continue;
+      periods.push({ start, points });
+    }
+    return periods;
+  }
+
+  /* Tage mit mindestens einem Angriff in den letzten 7 Tagen. Nicht die Anzahl, damit Vielspielen keinen Vorteil bringt.
+     Log-Einträge reichen auch vor die erste Erfassung zurück. Ohne jeden Eintrag im Log wird nicht gewertet, Abmeldetage senken das Ziel. */
+  function activity(data, member, to, target) {
+    const all = data.battles || [], from = to - 7 * DAY;
+    const skip = (text) => ({ value: null, text });
+    if (ts(member.first_seen) > to) return skip("Noch nicht erfasst");
+    const mine = all.filter((b) => b.tag === member.tag && ts(b.at) <= to);
+    if (!mine.length) return skip("Keine Angriffe im Log gefunden, bitte im Spiel prüfen");
+    if (!all.some((b) => ts(b.at) > from && ts(b.at) <= to)) return skip("Keine aktuellen Daten");
+    let present = 0;
+    for (let i = 0; i < 7; i++) if (!absent(data, member.tag, to - i * DAY)) present++;
+    if (present < 3) return skip("Abgemeldet");
+    const days = Math.min(present, new Set(mine.filter((b) => ts(b.at) > from).map((b) => local(ts(b.at)))).size);
+    const need = (target * present) / 7;
+    return { value: Math.min(1, days / need) * 100, text: `An ${days} von 7 Tagen angegriffen, ab ${Math.max(1, Math.round(need))} Tagen 100` };
+  }
+
+  /* Gewertet erst ab 7 Tagen Verlauf mit den gezählten Spenden der letzten 7 Tage,
+     ab 21 Tagen mit dem Wochenschnitt. Wurzelkurve: wenig Spenden wird nicht übermäßig bestraft. */
+  function donationPart(data, tag, cfg, now, d, grace, anyDonations) {
+    const skip = (text) => ({ value: null, text });
+    if (grace) return skip("Schonfrist");
+    if (d.span < 7) return skip("Wird ab 7 Tagen Verlauf gewertet");
+    if (!anyDonations) return skip("Im Clan wurde noch nicht gespendet");
+    const average = d.span >= 21, week = average ? (d.sum / d.span) * 7 : donations(data, tag, now - 7 * DAY, now).sum;
+    const text = average ? `${d.sum} in ${Math.floor(d.span)} Tagen, im Schnitt ${Math.round(week)} je Woche` : `${week} in den letzten 7 Tagen gespendet`;
+    return { value: Math.sqrt(Math.min(1, week / cfg.donationCap)) * 100, text: `${text}, ab ${cfg.donationCap} je Woche volle Punkte` };
+  }
+
+  function score(member, data, settings, now = Date.now()) {
+    const cfg = config(settings), from = now - 30 * DAY, grace = inGrace(member, now);
+    const w = war(data, member.tag, from, now), r = raid(data, member, now), d = donations(data, member.tag, now - 28 * DAY, now);
+    /* Hat im ganzen Clan niemand gespendet, sagt eine 0 nichts über die Person aus */
+    const anyDonations = data.members.some((m) => donations(data, m.tag, now - 28 * DAY, now).sum > 0);
+    const c = chat(data, member, now), g = grace ? [] : games(data, member, now);
+    const parts = {
+      krieg: { value: w.possible ? (w.used / w.possible) * 100 : null, text: w.possible ? `${w.used} von ${w.possible} Angriffen (30 Tage)` : "Kein gewerteter Krieg" },
+      raid: { value: r.value, text: r.count ? `${r.attacks} Angriffe an ${r.count} Wochenenden, 5 je Wochenende = 100` : "Kein gewertetes Raid-Wochenende" },
+      spenden: donationPart(data, member.tag, cfg, now, d, grace, anyDonations),
+      chat: { value: grace ? null : c.value, text: grace ? "Schonfrist" : c.weeks ? `Beteiligt in ${c.active} von ${c.weeks} erfassten Wochen` : "Noch nichts erfasst" },
+      spiele: { value: g.length ? (g.reduce((a, p) => a + Math.min(1, p.points / cfg.gamesTarget), 0) / g.length) * 100 : null,
+        text: g.length ? `${g.map((p) => p.points).join(" und ")} Punkte in den letzten Clanspielen, ${cfg.gamesTarget} = 100` : grace ? "Schonfrist" : "Keine auswertbaren Clanspiele" },
+    };
+    parts.angriffe = grace ? { value: null, text: "Schonfrist" } : activity(data, member, now, cfg.activeDays);
+    /* Datenbasis je Bereich (0 bis 1): volle Aussagekraft ab 3 Kriegen, 4 Raids, 4 Wochen Spenden/Chat, 2 Clanspielen, 7 Tagen Angriffen */
+    const conf = { krieg: w.possible / 6, raid: r.count / 4, spenden: d.span / 28, chat: c.weeks / 4, spiele: g.length / 2,
+      angriffe: Math.max(0.25, (now - ts(member.first_seen)) / (7 * DAY)) };
+    for (const k in parts) parts[k].conf = parts[k].value == null ? 0 : Math.max(0, Math.min(1, conf[k]));
+    let sum = 0, weight = 0, all = 0, known = 0;
+    for (const k in parts) {
+      const x = Number(cfg.weights[k]) || 0;
+      all += x;
+      /* Wenig Daten: nah am Startwert. Mehr Daten: die Leistung zählt voll. */
+      if (parts[k].value != null) { sum += parts[k].value * x * parts[k].conf; weight += x; known += parts[k].conf * x; }
+    }
+    /* Nur Chat (Standardwert) ist keine Grundlage für eine Zahl */
+    const enough = weight && ["krieg", "raid", "spenden", "spiele", "angriffe"].some((k) => parts[k].value != null);
+    /* Erst der Schnitt nach Aussagekraft, dann Richtung Startwert gedämpft, solange insgesamt wenig Daten da sind */
+    const trust = all ? Math.sqrt(Math.min(1, known / all / 0.6)) : 0;
+    const base = enough && known ? cfg.start + (sum / known - cfg.start) * trust : null;
+    return { parts, base, coverage: all ? known / all : 0, provisional: base != null && known / all < 0.5, war: w, raid: r, games: g, chat: c, donations: d,
+      total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + (member.adjust || 0)))) };
+  }
+
+  const openWarnings = (data, tag, t) => data.entries.filter((e) => e.tag === tag && e.kind === "verwarnung" && e.status === "offen" && !e.void_reason && e.day <= local(t));
+
+  /* Ampel ohne Trägheit, für einen Zeitpunkt. 0 grün, 1 gelb, 2 rot, -1 grau */
+  function rawLight(member, data, settings, t) {
+    if (inGrace(member, t)) return { level: -1, reasons: ["Schonfrist"] };
+    if (absent(data, member.tag, t)) return { level: -1, reasons: ["abgemeldet"] };
+    const s = score(member, data, settings, t);
+    if (s.total == null) return { level: -1, reasons: ["zu wenig Daten"] };
+    const week = war(data, member.tag, t - 7 * DAY, t), open = openWarnings(data, member.tag, t), warns = open.length;
+    const red = [], yellow = [];
+    if (open.some((e) => e.severity === 3)) red.push("schwerer Vorfall offen");
+    /* Vorläufige Werte färben die Ampel nicht, nur konkrete Versäumnisse */
+    if (!s.provisional && s.total < 45) red.push(`Wert ${s.total}`);
+    if (s.war.missed >= 2) red.push(`${s.war.missed} Kriegsangriffe verpasst`);
+    if (s.raid.skipped >= 2) red.push(`${s.raid.skipped} Raid-Wochenenden ohne Angriff`);
+    if (!s.provisional && s.total < 75) yellow.push(`Wert ${s.total}`);
+    if (week.missed >= 1) yellow.push("Kriegsangriff in 7 Tagen verpasst");
+    if (warns) yellow.push("offene Verwarnung");
+    return red.length ? { level: 2, reasons: red } : yellow.length ? { level: 1, reasons: yellow } : s.provisional ? { level: -1, reasons: ["Wert noch vorläufig"] } : { level: 0, reasons: [] };
+  }
+
+  /* Trägheit: schlechter gilt sofort, besser erst nach 7 Tagen am Stück */
+  function light(member, data, settings, now = Date.now()) {
+    let shown = null, better = [], last;
+    for (let i = 13; i >= 0; i--) {
+      last = rawLight(member, data, settings, now - i * DAY);
+      if (last.level === -1) { better = []; continue; } /* Grau: alter Stand bleibt gemerkt */
+      if (shown == null || last.level >= shown) { shown = last.level; better = []; }
+      else { better.push(last.level); if (better.length >= 7) { shown = Math.max(...better); better = []; } }
+    }
+    if (last.level === -1) return last;
+    const held = shown !== last.level;
+    return { level: shown, reasons: held ? [...last.reasons, "noch in Bewährung (Verbesserung zählt nach 7 Tagen)"] : last.reasons };
+  }
+
+  const api = { games, incomplete, DEFAULTS, config, score, light, rawLight, donations, war, raid, absent, inGrace, openWarnings, monday };
+  if (typeof module !== "undefined") module.exports = api; else root.Score = api;
+})(this);
+
+</script>
+<script>
+/* Regeltext für Mitglieder. Wird in der App und auf regeln.html benutzt. */
+(function (root) {
+  "use strict";
+  const NAMES = { krieg: "Clankrieg", raid: "Raid-Wochenende", spenden: "Spenden", chat: "Chat & Engagement", spiele: "Clanspiele", angriffe: "Angriffstage" };
+  function sections(settings) {
+    const c = Score.config(settings), w = c.weights, all = Object.keys(NAMES).reduce((s, k) => s + (Number(w[k]) || 0), 0) || 1;
+    const pct = (k) => Math.round(((Number(w[k]) || 0) / all) * 100) + " %";
+    return [
+      ["So zählt dein Wert (0 bis 100)", [
+        `Clankrieg ${pct("krieg")}: genutzte Angriffe der letzten 30 Tage, nur wenn du aufgestellt warst.`,
+        `Raid-Wochenende ${pct("raid")}: die letzten 4 Wochenenden, 5 Angriffe = volle Wertung.`,
+        `Spenden ${pct("spenden")}: zählt ab 7 Tagen Verlauf, ab ${c.donationCap} je Woche volle Wertung. Nichts wird hochgerechnet.`,
+        `Chat ${pct("chat")}: Wochen, in denen du dich beteiligt hast. Der Inhalt wird nicht gespeichert.`,
+        `Clanspiele ${pct("spiele")}: die letzten 2, ${c.gamesTarget} Punkte = volle Wertung.`,
+        `Angriffstage ${pct("angriffe")}: an wie vielen der letzten 7 Tage du angegriffen hast, ab ${c.activeDays} Tagen volle Wertung.`,
+        `Alle starten bei ${c.start}. Je mehr Daten es gibt, desto stärker zählt deine Leistung. Bis dahin ist der Wert vorläufig.`,
+        "Spendet im ganzen Clan niemand, werden Spenden nicht gewertet.",
+        "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
+      ]],
+      ["Ampel", [
+        "Grün: alles in Ordnung.",
+        "Gelb: Wert unter 75, ein Kriegsangriff in den letzten 7 Tagen verpasst oder eine offene Verwarnung.",
+        "Rot: Wert unter 45, 2 verpasste Kriegsangriffe in 30 Tagen, 2 Raid-Wochenenden ohne Angriff oder ein schwerer Vorfall.",
+        "Grau: neu, abgemeldet oder Wert noch vorläufig.",
+        "Schlechter gilt sofort, besser erst nach 7 Tagen.",
+      ]],
+      ["Fair bleiben", [
+        "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
+        "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
+        "Urlaub oder keine Zeit? Vorher abmelden, dann gibt es keinen Nachteil.",
+        "Niemand wird automatisch gekickt oder befördert. Das entscheidet immer die Leitung.",
+        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen und Vorfälle. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
+      ]],
+    ];
+  }
+  /* Zeilen zu Nachrichten bündeln, die höchstens max Zeichen lang sind */
+  function chunks(lines, max = 120) {
+    const out = [];
+    let cur = "";
+    for (const word of lines.join(" | ").split(" ")) {
+      if (cur && (cur + " " + word).length > max) { out.push(cur); cur = word; }
+      else cur = cur ? cur + " " + word : word;
+    }
+    if (cur) out.push(cur);
+    return out;
+  }
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const html = (settings) => sections(settings).map(([t, l]) => `<h2>${esc(t)}</h2><div class="card"><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+  root.Rules = { sections, chunks, html };
+})(this);
+
+</script>
+<script>
+/* Mitgliederseite. Spricht nur mit den member_-Funktionen der Datenbank, immer mit dem Zugangscode. */
+(function () {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v) => (v == null ? "–" : Number(v).toLocaleString("de-DE"));
+  const dtt = (s) => (s ? new Date(s).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "–");
+  const day = (t = Date.now()) => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+  const date = (s) => s.split("-").reverse().join(".");
+  const c = window.CONFIG, DAY = 864e5, KEY = "ccc-code";
+  let code = "", D = null, draft = null, picks = null, busy = false;
+  const store = { get: () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }, set: (v) => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch {} } };
+
+  async function rpc(name, args) {
+    const res = await fetch(c.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/" + name, { method: "POST", headers: { apikey: c.SUPABASE_KEY, "content-type": "application/json" }, body: JSON.stringify({ p_code: code, ...args }) });
+    const text = await res.text();
+    if (!res.ok) { let m = "Fehler " + res.status; try { m = JSON.parse(text).message || m; } catch {} throw new Error(m); }
+    return text ? JSON.parse(text) : null;
+  }
+  const toast = (t) => { const e = $("#toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (e.hidden = true), 4000); };
+
+  function login(msg) {
+    $("#nav").innerHTML = "";
+    $("#main").innerHTML = `<h2>Anmelden</h2>${msg ? `<p class="bad">${esc(msg)}</p>` : ""}<form class="card row" data-form="login"><label>Dein Zugangscode<input name="code" autocomplete="off" required></label><button class="p">Los</button></form><p class="mut">Den Code oder Link bekommst du von der Clanleitung. Gib ihn nicht weiter.</p>`;
+  }
+  async function load() {
+    if (!code) return login();
+    try { D = await rpc("member_home"); render(); }
+    catch (e) { if (/Zugangscode/.test(e.message)) { store.set(""); code = ""; login(e.message); } else $("#main").innerHTML = `<p class="bad">Konnte nicht laden: ${esc(e.message)}</p><p><button data-act="reload">Noch einmal</button></p>`; }
+  }
+  async function send(name, args, msg) {
+    if (busy) return;
+    busy = true;
+    try { await rpc(name, args); D = await rpc("member_home"); draft = picks = null; render(); toast(msg); }
+    catch (e) { toast(e.message); }
+    busy = false;
+  }
+
+  const myData = () => D.data;
+  const NAMES = { krieg: "Clankrieg", raid: "Raids", spenden: "Spenden", chat: "Chat & Engagement", spiele: "Clanspiele", angriffe: "Angriffstage" };
+  function me() {
+    const d = myData(), m = d.members[0], s = Score.score(m, d, D.settings), cfg = Score.config(D.settings);
+    const battles = d.battles.filter((b) => b.tag === D.me).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const away = d.absences.filter((a) => a.to_day >= day());
+    return `<h2>Hallo ${esc(m.name)}</h2>
+      <div class="card"><span class="mut">Dein Wert (0 bis 100)</span><span class="big">${s.total == null ? "–" : s.total}</span>${s.total == null ? '<span class="mut">Noch zu wenig Daten.</span>' : s.provisional ? '<span class="mut">Vorläufig. Je mehr Daten, desto genauer.</span>' : ""}</div>
+      <div class="card scroll" style="margin-top:10px"><table><tr><th>Bereich</th><th>Punkte</th></tr>${Object.entries(s.parts).filter(([k]) => cfg.weights[k] > 0).map(([k, p]) => `<tr><td style="white-space:normal">${NAMES[k]} (${cfg.weights[k]} %)<br><span class="mut">${esc(p.text)}</span></td><td>${p.value == null ? "–" : Math.round(p.value)}</td></tr>`).join("")}</table></div>
+      ${m.adjust ? `<p class="mut">Darin enthalten: Korrektur der Leitung ${m.adjust > 0 ? "+" : ""}${m.adjust}. Frag nach, wenn du den Grund wissen willst.</p>` : ""}
+      <div class="stats"><div class="card">Gespendet (Saison)<span class="big">${num(m.donations)}</span></div><div class="card">Erhalten<span class="big">${num(m.received)}</span></div></div>
+      <h2>Abmelden</h2><form class="card row" data-form="away"><label>Von<input type="date" name="from" value="${day()}" min="${day()}" required></label><label>Bis<input type="date" name="to" value="${day()}" min="${day()}" required></label><button class="p">Ich bin nicht da</button></form>
+      ${away.length ? `<p class="mut">Eingetragen: ${away.map((a) => `${date(a.from_day)} bis ${date(a.to_day)}`).join(", ")}</p>` : ""}
+      <h2>Deine letzten Angriffe</h2>${battles.length ? `<div class="card scroll"><table><tr><th>Wann</th><th>Sterne</th><th>%</th></tr>${battles.slice(0, 10).map((b) => `<tr><td>${dtt(b.at)}</td><td>${num(b.stars)}</td><td>${num(b.destruction)}</td></tr>`).join("")}</table></div>` : '<p class="mut">Noch keine im Log.</p>'}
+      <p class="mut">Stand der Daten: ${dtt(D.last_sync)}</p><p><button data-act="logout">Auf diesem Gerät abmelden</button></p>`;
+  }
+
+  function clan() {
+    const w = D.war, top = (title, rows, unit = "") => `<div class="card"><h3>${title}</h3>${rows.length ? `<ul>${rows.map((r, i) => `<li>${["🥇", "🥈", "🥉"][i]} <b>${esc(r.name)}</b>: ${num(r.v)}${unit}</li>`).join("")}</ul>` : '<p class="mut">Noch nichts.</p>'}</div>`;
+    const mine = w && myData().war_members.find((x) => x.war_id === w.id);
+    return `<h2>Neuigkeiten</h2>${D.news.length ? D.news.map((n) => `<div class="card" style="margin-bottom:8px"><h3>${esc(n.title)}</h3><p>${esc(n.text)}</p><span class="mut">${date(n.day)}</span></div>`).join("") : '<p class="mut">Nichts Neues.</p>'}
+      <h2>Krieg</h2>${w ? `<div class="card"><b>Gegen ${esc(w.opponent)}</b><br>${w.open ? "Start " + dtt(w.start_time) : `Stand ${w.stars} : ${w.opp_stars}, Ende ${dtt(w.end_time)}`}<br>${mine ? `Du bist aufgestellt. Angriffe genutzt: ${mine.attacks.length}` : "Du bist nicht aufgestellt."}</div>` : '<p class="mut">Gerade kein Krieg.</p>'}
+      <h2>Bestenliste</h2><div class="grid">${top("Spenden (Saison)", D.ranking.spenden)}${top("Kriegssterne (30 Tage)", D.ranking.sterne)}${top("Raid-Beute", D.ranking.raid)}${top("Angriffstage (7 Tage)", D.ranking.tage)}</div>`;
+  }
+
+  /* ---------- Spiele ---------- */
+  const RESULT = { sieg: "Sieg", remis: "Unentschieden", niederlage: "Niederlage" };
+  function tipp() {
+    const w = D.war, t = D.tips, mine = t.mine;
+    const opts = (list, cur) => list.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("");
+    let form = '<p class="mut">Gerade gibt es keinen Krieg zum Tippen.</p>';
+    if (w && w.open && w.players.length >= 3) form = `<form class="card" data-form="tip" data-war="${esc(w.id)}"><p>Gegen <b>${esc(w.opponent)}</b>, tippen bis ${dtt(w.start_time)}</p><div class="row">
+        <label>Ausgang<select name="outcome">${opts(Object.entries(RESULT), mine?.outcome || "sieg")}</select></label>
+        <label>Unsere Sterne<input type="number" name="stars" min="0" max="${w.size * 3}" value="${mine?.stars ?? ""}" required></label>
+        ${[0, 1, 2].map((n) => `<label>${n + 1}. mit 5+ Sternen<select name="best${n}">${opts(w.players.map((p) => [p.tag, p.name]), mine?.best[n] || w.players[n].tag)}</select></label>`).join("")}</div>
+        <p><button class="p">${mine ? "Tipp ändern" : "Tipp abgeben"}</button></p><p class="mut">${t.count} Tipp(s). Die anderen siehst du ab Kriegsstart.</p></form>`;
+    else if (w) form = `<div class="card">Der Krieg läuft.${mine ? ` Dein Tipp: ${RESULT[mine.outcome]}, ${mine.stars} Sterne.` : ""}${t.others.length ? `<ul>${t.others.map((o) => `<li><b>${esc(o.name)}</b>: ${RESULT[o.outcome]}, ${o.stars} Sterne</li>`).join("")}</ul>` : ""}</div>`;
+    return `<h2>Kriegs-Tippspiel</h2>${form}<h3 style="margin-top:14px">Rangliste</h3>${t.table.length ? `<div class="card scroll"><table><tr><th>Name</th><th>Punkte</th><th>Tipps</th></tr>${t.table.map((x) => `<tr><td>${esc(x.name)}</td><td><b>${x.p}</b></td><td>${x.n}</td></tr>`).join("")}</table></div>` : '<p class="mut">Startet nach dem ersten ausgewerteten Krieg.</p>'}
+      <p class="mut">Richtiger Ausgang 3, Sterne genau 5 (um eins daneben 2), je richtig genanntem Spieler 1 Punkt.</p>`;
+  }
+
+  /* Bingo: Es zählt nur, was nach dem Speichern der Karte passiert. */
+  function tasks(since) {
+    const d = myData(), tag = D.me, from = since ? Date.parse(since) : Infinity;
+    const wars = new Map(d.wars.filter((w) => w.type !== "manual" && Date.parse(w.end_time) > from).map((w) => [w.id, w]));
+    const mine = d.war_members.filter((x) => wars.has(x.war_id));
+    const att = mine.flatMap((x) => x.attacks.map((a) => ({ ...a, th: x.th })));
+    const ends = new Map(d.raids.map((r) => [Date.parse(r.start_time), Date.parse(r.end_time)]));
+    const raids = d.raid_members.filter((x) => ends.get(Date.parse(x.raid_start)) > from);
+    const b = d.battles.filter((x) => x.tag === tag && Date.parse(x.at) > from);
+    const days = new Set(b.map((x) => day(Date.parse(x.at)))).size;
+    const don = since ? Score.donations(d, tag, from, Date.now()).sum : 0;
+    const sum = (l, f) => l.reduce((s, x) => s + f(x), 0);
+    return {
+      a3: ["3 Sterne in einem Angriff", b.some((x) => x.stars === 3)], a3x5: ["5-mal 3 Sterne", b.filter((x) => x.stars === 3).length >= 5],
+      a100: ["100 % Zerstörung", b.some((x) => x.destruction === 100)], ang10: ["10 Angriffe", b.length >= 10], ang25: ["25 Angriffe", b.length >= 25],
+      tage3: ["An 3 Tagen angreifen", days >= 3], tage5: ["An 5 Tagen angreifen", days >= 5], tage10: ["An 10 Tagen angreifen", days >= 10],
+      krieg3: ["3 Sterne im Krieg", att.some((a) => a.stars === 3)], hoch: ["3 Sterne gegen höheres Rathaus", att.some((a) => a.stars === 3 && a.def_th > a.th)],
+      beide: ["Beide Kriegsangriffe nutzen", mine.some((x) => x.attacks.length === wars.get(x.war_id).attacks_per_member)],
+      sechs: ["6 Sterne in einem Krieg", mine.some((x) => sum(x.attacks, (a) => a.stars) >= 6)],
+      raid5: ["5 Raid-Angriffe an einem Wochenende", raids.some((r) => r.attacks >= 5)], raid6: ["6 Raid-Angriffe an einem Wochenende", raids.some((r) => r.attacks >= 6)],
+      beute: ["15.000 Raid-Beute", sum(raids, (r) => r.loot) >= 15000], s100: ["100 Truppenplätze spenden", don >= 100], s500: ["500 Truppenplätze spenden", don >= 500],
+    };
+  }
+  const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+  const random = () => Object.keys(tasks()).map((k) => [Math.random(), k]).sort((a, b) => a[0] - b[0]).slice(0, 9).map((x) => x[1]);
+  function bingo() {
+    if (D.bingo) {
+      const all = tasks(D.bingo.saved_at), f = D.bingo.fields.filter((k) => all[k]);
+      const lines = LINES.filter((l) => l.every((i) => all[f[i]]?.[1])).length;
+      return `<h2>Dein Bingo</h2><p><b>${f.filter((k) => all[k][1]).length} von 9 Feldern, ${lines} Reihe(n)</b></p><div class="bingo">${f.map((k) => `<div class="card${all[k][1] ? " done" : ""}">${all[k][1] ? "✓ " : ""}${all[k][0]}</div>`).join("")}</div><p class="mut">Gilt bis Monatsende. Es zählt, was seit dem ${dtt(D.bingo.saved_at)} passiert ist. Haken kommen mit der nächsten Datenabfrage.</p>`;
+    }
+    const all = tasks(); draft ||= random();
+    return `<h2>Dein Bingo</h2><p class="mut">Würfle oder wähle deine neun Felder. Nach dem Speichern steht die Karte für diesen Monat fest.</p>
+      <div class="bingo pick">${draft.map((k, i) => `<select data-change="field" data-i="${i}" aria-label="Feld ${i + 1}">${Object.entries(all).filter(([x]) => x === k || !draft.includes(x)).map(([x, t]) => `<option value="${x}" ${x === k ? "selected" : ""}>${t[0]}</option>`).join("")}</select>`).join("")}</div>
+      <p class="row"><button data-act="dice">🎲 Neu würfeln</button><button class="p" data-act="saveCard">Karte speichern</button></p>`;
+  }
+
+  function fantasy() {
+    const f = D.fantasy; picks ||= [...(f.mine || [])];
+    const price = Object.fromEntries(f.prices.map((p) => [p.tag, p.price])), cost = picks.reduce((s, t) => s + (price[t] || 0), 0);
+    return `<h2>Fantasy-Clan</h2><div class="card"><p>Team für die Woche ab <b>Freitag, ${date(f.next_week)}</b>. Änderbar bis Donnerstag 23:59.</p>
+      <p>Wähle 3 Mitspieler. Budget: <b class="${cost > f.budget ? "bad" : "good"}">${cost} / ${f.budget}</b></p>
+      <div class="row">${f.prices.map((p) => `<button data-act="pick" data-tag="${esc(p.tag)}" aria-pressed="${picks.includes(p.tag)}">${esc(p.name)} · ${p.price}</button>`).join("")}</div>
+      <p class="row"><button class="p" data-act="saveTeam" ${picks.length === 3 ? "" : "disabled"}>Team speichern</button><span class="mut">${f.mine ? "Gespeichert. Du kannst noch ändern." : "Noch nicht gespeichert."}</span></p></div>
+      <h3 style="margin-top:14px">Rangliste</h3>${f.table.length ? `<div class="card"><ul>${f.table.map((x, i) => `<li><b>${i + 1}. ${esc(x.name)}</b>: ${x.total} Punkte (diese Woche ${x.now ?? 0})<br><span class="mut">${esc(x.team || "kein Team diese Woche")}</span></li>`).join("")}</ul></div>` : '<p class="mut">Startet mit der ersten Woche.</p>'}
+      <p class="mut">2 Punkte je Kriegsstern, 1 je Raid-Angriff. Wer in den letzten 14 Tagen viel gepunktet hat, ist teurer.</p>`;
+  }
+
+  function quiz() {
+    return `<h2>Schätzfrage</h2>${D.quiz.length ? D.quiz.map((q) => `<div class="card" style="margin-bottom:8px"><h3>${esc(q.question)}</h3>${q.answer != null ? `<p>Ergebnis: <b>${num(q.answer)}</b></p><ul>${q.results.map((r, i) => `<li>${i === 0 ? "🏆 " : ""}<b>${esc(r.name)}</b>: ${num(r.value)}</li>`).join("")}</ul>` : q.open ? `<form class="row" data-form="guess" data-id="${q.id}"><label>Deine Schätzung<input type="number" name="value" min="0" max="2000000000" value="${q.mine ?? ""}" required></label><button class="p">${q.mine == null ? "Abgeben" : "Ändern"}</button></form><p class="mut">Bis ${date(q.closes)}. ${q.n} Schätzung(en).</p>` : `<p class="mut">Geschlossen, Auflösung folgt.${q.mine != null ? " Deine Schätzung: " + num(q.mine) : ""}</p>`}</div>`).join("") : '<p class="mut">Noch keine Frage. Die Leitung stellt sie.</p>'}`;
+  }
+
+  const VIEWS = { ich: ["Ich", me], clan: ["Clan", clan], tipp: ["Tippen", tipp], bingo: ["Bingo", bingo], fantasy: ["Fantasy", fantasy], quiz: ["Schätzen", quiz], regeln: ["Regeln", () => Rules.html(D.settings)] };
+  function render() {
+    if (!D) return;
+    const key = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "ich";
+    $("#title").textContent = D.clan_name || "Clan";
+    $("#nav").innerHTML = Object.entries(VIEWS).map(([k, v]) => `<a href="#${k}" ${k === key ? 'aria-current="page"' : ""}>${v[0]}</a>`).join("");
+    $("#main").innerHTML = VIEWS[key][1]();
+  }
+
+  /* Persönlicher Link (#code=…): Code merken und aus der Adresszeile nehmen */
+  function takeLink() {
+    const m = location.hash.match(/^#code=([0-9a-f]+)$/i);
+    if (!m) return false;
+    code = m[1].toLowerCase(); store.set(code); history.replaceState(null, "", location.pathname + location.search + "#ich"); D = draft = picks = null; load(); return true;
+  }
+  document.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target, v = Object.fromEntries(new FormData(f));
+    if (f.dataset.form === "login") { code = v.code.trim().toLowerCase().replace(/^.*#code=/, ""); store.set(code); load(); }
+    if (f.dataset.form === "away") send("member_absence", { p_from: v.from, p_to: v.to }, "Abmeldung gespeichert.");
+    if (f.dataset.form === "tip") send("member_tip", { p_war: f.dataset.war, p_outcome: v.outcome, p_stars: Math.round(+v.stars), p_best: [v.best0, v.best1, v.best2] }, "Tipp gespeichert.");
+    if (f.dataset.form === "guess") send("member_guess", { p_quiz: Number(f.dataset.id), p_value: Math.round(+v.value) }, "Schätzung gespeichert.");
+  });
+  document.addEventListener("change", (e) => { const el = e.target.closest("[data-change=field]"); if (el) { draft[+el.dataset.i] = el.value; render(); } });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]"); if (!b) return;
+    const a = b.dataset.act;
+    if (a === "reload") load();
+    if (a === "logout") { store.set(""); code = ""; D = null; login(); }
+    if (a === "dice") { draft = random(); render(); }
+    if (a === "saveCard") send("member_bingo", { p_fields: draft }, "Karte gespeichert.");
+    if (a === "saveTeam") send("member_fantasy", { p_picks: picks }, "Team gespeichert.");
+    if (a === "pick") {
+      const t = b.dataset.tag;
+      if (picks.includes(t)) picks = picks.filter((x) => x !== t);
+      else if (picks.length === 3) return toast("Schon 3 gewählt. Erst jemanden abwählen.");
+      else picks.push(t);
+      render();
+    }
+  });
+  addEventListener("hashchange", () => { if (!takeLink()) { render(); scrollTo(0, 0); } });
+
+  if (!takeLink()) { code = store.get(); load(); }
+})();
+
+</script>
+</body>
+</html>
