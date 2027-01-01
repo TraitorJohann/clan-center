@@ -74,7 +74,7 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
 (function (root) {
   "use strict";
   const DAY = 864e5;
-  const DEFAULTS = { weights: { krieg: 30, raid: 25, spenden: 20, chat: 15, spiele: 10 }, donationCap: 250, gamesTarget: 4000 };
+  const DEFAULTS = { weights: { krieg: 25, raid: 20, spenden: 15, angriffe: 15, chat: 15, spiele: 10 }, activeDays: 4, start: 50, donationCap: 250, gamesTarget: 4000 };
   const config = (d) => ({ ...DEFAULTS, ...d, weights: { ...DEFAULTS.weights, ...(d && d.weights) } });
   const ts = (s) => new Date(s).getTime();
   const local = (t) => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -166,6 +166,23 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
     return periods;
   }
 
+  /* Tage mit mindestens einem Angriff in den letzten 7 Tagen. Nicht die Anzahl, damit Vielspielen keinen Vorteil bringt.
+     Log-Einträge reichen auch vor die erste Erfassung zurück. Ohne jeden Eintrag im Log wird nicht gewertet, Abmeldetage senken das Ziel. */
+  function activity(data, member, to, target) {
+    const all = data.battles || [], from = to - 7 * DAY;
+    const skip = (text) => ({ value: null, text });
+    if (ts(member.first_seen) > to) return skip("Noch nicht erfasst");
+    const mine = all.filter((b) => b.tag === member.tag && ts(b.at) <= to);
+    if (!mine.length) return skip("Keine Angriffe im Log gefunden, bitte im Spiel prüfen");
+    if (!all.some((b) => ts(b.at) > from && ts(b.at) <= to)) return skip("Keine aktuellen Daten");
+    let present = 0;
+    for (let i = 0; i < 7; i++) if (!absent(data, member.tag, to - i * DAY)) present++;
+    if (present < 3) return skip("Abgemeldet");
+    const days = Math.min(present, new Set(mine.filter((b) => ts(b.at) > from).map((b) => local(ts(b.at)))).size);
+    const need = (target * present) / 7;
+    return { value: Math.min(1, days / need) * 100, text: `An ${days} von 7 Tagen angegriffen, ab ${Math.max(1, Math.round(need))} Tagen 100` };
+  }
+
   function score(member, data, settings, now = Date.now()) {
     const cfg = config(settings), from = now - 30 * DAY, grace = inGrace(member, now);
     const w = war(data, member.tag, from, now), r = raid(data, member, now), d = donations(data, member.tag, now - 28 * DAY, now);
@@ -176,23 +193,31 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
       krieg: { value: w.possible ? (w.used / w.possible) * 100 : null, text: w.possible ? `${w.used} von ${w.possible} Angriffen (30 Tage)` : "Kein gewerteter Krieg" },
       raid: { value: r.value, text: r.count ? `${r.attacks} Angriffe an ${r.count} Wochenenden, 5 je Wochenende = 100` : "Kein gewertetes Raid-Wochenende" },
       /* Wurzelkurve: wenig Spenden wird nicht übermäßig bestraft */
-      spenden: !grace && d.span >= 2 && anyDonations
+      spenden: !grace && d.span >= 1 && anyDonations
         ? { value: Math.sqrt(Math.min(1, d.perWeek / cfg.donationCap)) * 100, text: `${Math.round(d.perWeek)} pro 7 Tage, ab ${cfg.donationCap} volle Punkte` }
-        : { value: null, text: grace ? "Schonfrist" : d.span < 2 ? "Zu wenig Verlauf" : "Im Clan wurde noch nicht gespendet" },
+        : { value: null, text: grace ? "Schonfrist" : d.span < 1 ? "Zu wenig Verlauf" : "Im Clan wurde noch nicht gespendet" },
       chat: { value: grace ? null : c.value, text: grace ? "Schonfrist" : c.weeks ? `Beteiligt in ${c.active} von ${c.weeks} erfassten Wochen` : "Noch nichts erfasst" },
       spiele: { value: g.length ? (g.reduce((a, p) => a + Math.min(1, p.points / cfg.gamesTarget), 0) / g.length) * 100 : null,
         text: g.length ? `${g.map((p) => p.points).join(" und ")} Punkte in den letzten Clanspielen, ${cfg.gamesTarget} = 100` : grace ? "Schonfrist" : "Keine auswertbaren Clanspiele" },
     };
-    let sum = 0, weight = 0, all = 0;
+    parts.angriffe = grace ? { value: null, text: "Schonfrist" } : activity(data, member, now, cfg.activeDays);
+    /* Datenbasis je Bereich (0 bis 1): volle Aussagekraft ab 3 Kriegen, 4 Raids, 4 Wochen Spenden/Chat, 2 Clanspielen, 7 Tagen Angriffen */
+    const conf = { krieg: w.possible / 6, raid: r.count / 4, spenden: d.span / 28, chat: c.weeks / 4, spiele: g.length / 2,
+      angriffe: Math.max(0.25, (now - ts(member.first_seen)) / (7 * DAY)) };
+    for (const k in parts) parts[k].conf = parts[k].value == null ? 0 : Math.max(0, Math.min(1, conf[k]));
+    let sum = 0, weight = 0, all = 0, known = 0;
     for (const k in parts) {
       const x = Number(cfg.weights[k]) || 0;
       all += x;
-      if (parts[k].value != null) { sum += parts[k].value * x; weight += x; }
+      /* Wenig Daten: nah am Startwert. Mehr Daten: die Leistung zählt voll. */
+      if (parts[k].value != null) { sum += parts[k].value * x * parts[k].conf; weight += x; known += parts[k].conf * x; }
     }
     /* Nur Chat (Standardwert) ist keine Grundlage für eine Zahl */
-    const enough = weight && ["krieg", "raid", "spenden", "spiele"].some((k) => parts[k].value != null);
-    const base = enough ? sum / weight : null;
-    return { parts, base, coverage: all ? weight / all : 0, provisional: base != null && weight / all < 0.6, war: w, raid: r, games: g, chat: c, donations: d,
+    const enough = weight && ["krieg", "raid", "spenden", "spiele", "angriffe"].some((k) => parts[k].value != null);
+    /* Erst der Schnitt nach Aussagekraft, dann Richtung Startwert gedämpft, solange insgesamt wenig Daten da sind */
+    const trust = all ? Math.sqrt(Math.min(1, known / all / 0.6)) : 0;
+    const base = enough && known ? cfg.start + (sum / known - cfg.start) * trust : null;
+    return { parts, base, coverage: all ? known / all : 0, provisional: base != null && known / all < 0.5, war: w, raid: r, games: g, chat: c, donations: d,
       total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + (member.adjust || 0)))) };
   }
 
@@ -207,13 +232,14 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
     const week = war(data, member.tag, t - 7 * DAY, t), open = openWarnings(data, member.tag, t), warns = open.length;
     const red = [], yellow = [];
     if (open.some((e) => e.severity === 3)) red.push("schwerer Vorfall offen");
-    if (s.total < 45) red.push(`Wert ${s.total}`);
+    /* Vorläufige Werte färben die Ampel nicht, nur konkrete Versäumnisse */
+    if (!s.provisional && s.total < 45) red.push(`Wert ${s.total}`);
     if (s.war.missed >= 2) red.push(`${s.war.missed} Kriegsangriffe verpasst`);
     if (s.raid.skipped >= 2) red.push(`${s.raid.skipped} Raid-Wochenenden ohne Angriff`);
-    if (s.total < 75) yellow.push(`Wert ${s.total}`);
+    if (!s.provisional && s.total < 75) yellow.push(`Wert ${s.total}`);
     if (week.missed >= 1) yellow.push("Kriegsangriff in 7 Tagen verpasst");
     if (warns) yellow.push("offene Verwarnung");
-    return red.length ? { level: 2, reasons: red } : yellow.length ? { level: 1, reasons: yellow } : { level: 0, reasons: [] };
+    return red.length ? { level: 2, reasons: red } : yellow.length ? { level: 1, reasons: yellow } : s.provisional ? { level: -1, reasons: ["Wert noch vorläufig"] } : { level: 0, reasons: [] };
   }
 
   /* Trägheit: schlechter gilt sofort, besser erst nach 7 Tagen am Stück */
@@ -239,7 +265,7 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
 /* Regeltext für Mitglieder. Wird in der App und auf regeln.html benutzt. */
 (function (root) {
   "use strict";
-  const NAMES = { krieg: "Clankrieg", raid: "Raid-Wochenende", spenden: "Spenden", chat: "Chat & Engagement", spiele: "Clanspiele" };
+  const NAMES = { krieg: "Clankrieg", raid: "Raid-Wochenende", spenden: "Spenden", chat: "Chat & Engagement", spiele: "Clanspiele", angriffe: "Angriffstage" };
   function sections(settings) {
     const c = Score.config(settings), w = c.weights, all = Object.keys(NAMES).reduce((s, k) => s + (Number(w[k]) || 0), 0) || 1;
     const pct = (k) => Math.round(((Number(w[k]) || 0) / all) * 100) + " %";
@@ -250,7 +276,8 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         `Spenden ${pct("spenden")}: letzte 4 Wochen, ab ${c.donationCap} pro 7 Tage volle Wertung.`,
         `Chat ${pct("chat")}: Wochen, in denen du dich beteiligt hast. Der Inhalt wird nicht gespeichert.`,
         `Clanspiele ${pct("spiele")}: die letzten 2, ${c.gamesTarget} Punkte = volle Wertung.`,
-        "Beruht dein Wert auf weniger als 60 % der Bereiche, gilt er als vorläufig.",
+        `Angriffstage ${pct("angriffe")}: an wie vielen der letzten 7 Tage du angegriffen hast, ab ${c.activeDays} Tagen volle Wertung.`,
+        `Alle starten bei ${c.start}. Je mehr Daten es gibt, desto stärker zählt deine Leistung. Bis dahin ist der Wert vorläufig.`,
         "Spendet im ganzen Clan niemand, werden Spenden nicht gewertet.",
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
@@ -258,15 +285,15 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         "Grün: alles in Ordnung.",
         "Gelb: Wert unter 75, ein Kriegsangriff in den letzten 7 Tagen verpasst oder eine offene Verwarnung.",
         "Rot: Wert unter 45, 2 verpasste Kriegsangriffe in 30 Tagen, 2 Raid-Wochenenden ohne Angriff oder ein schwerer Vorfall.",
-        "Grau: neu, abgemeldet oder zu wenig Daten.",
+        "Grau: neu, abgemeldet oder Wert noch vorläufig.",
         "Schlechter gilt sofort, besser erst nach 7 Tagen.",
       ]],
       ["Fair bleiben", [
-        "Normale Angriffe (Zeitpunkt, Sterne, Beute) werden nur zur Info erfasst und zählen nicht für den Wert.",
+        "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
         "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
         "Urlaub oder keine Zeit? Vorher abmelden, dann gibt es keinen Nachteil.",
         "Niemand wird automatisch gekickt oder befördert. Das entscheidet immer die Leitung.",
-        "Gespeichert werden Spieldaten, Chat-Beteiligung, Abmeldungen und Vorfälle. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
+        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen und Vorfälle. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
       ]],
     ];
   }

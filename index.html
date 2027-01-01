@@ -109,7 +109,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 (function (root) {
   "use strict";
   const DAY = 864e5;
-  const DEFAULTS = { weights: { krieg: 30, raid: 25, spenden: 20, chat: 15, spiele: 10 }, donationCap: 250, gamesTarget: 4000 };
+  const DEFAULTS = { weights: { krieg: 25, raid: 20, spenden: 15, angriffe: 15, chat: 15, spiele: 10 }, activeDays: 4, start: 50, donationCap: 250, gamesTarget: 4000 };
   const config = (d) => ({ ...DEFAULTS, ...d, weights: { ...DEFAULTS.weights, ...(d && d.weights) } });
   const ts = (s) => new Date(s).getTime();
   const local = (t) => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
@@ -201,6 +201,23 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     return periods;
   }
 
+  /* Tage mit mindestens einem Angriff in den letzten 7 Tagen. Nicht die Anzahl, damit Vielspielen keinen Vorteil bringt.
+     Log-Einträge reichen auch vor die erste Erfassung zurück. Ohne jeden Eintrag im Log wird nicht gewertet, Abmeldetage senken das Ziel. */
+  function activity(data, member, to, target) {
+    const all = data.battles || [], from = to - 7 * DAY;
+    const skip = (text) => ({ value: null, text });
+    if (ts(member.first_seen) > to) return skip("Noch nicht erfasst");
+    const mine = all.filter((b) => b.tag === member.tag && ts(b.at) <= to);
+    if (!mine.length) return skip("Keine Angriffe im Log gefunden, bitte im Spiel prüfen");
+    if (!all.some((b) => ts(b.at) > from && ts(b.at) <= to)) return skip("Keine aktuellen Daten");
+    let present = 0;
+    for (let i = 0; i < 7; i++) if (!absent(data, member.tag, to - i * DAY)) present++;
+    if (present < 3) return skip("Abgemeldet");
+    const days = Math.min(present, new Set(mine.filter((b) => ts(b.at) > from).map((b) => local(ts(b.at)))).size);
+    const need = (target * present) / 7;
+    return { value: Math.min(1, days / need) * 100, text: `An ${days} von 7 Tagen angegriffen, ab ${Math.max(1, Math.round(need))} Tagen 100` };
+  }
+
   function score(member, data, settings, now = Date.now()) {
     const cfg = config(settings), from = now - 30 * DAY, grace = inGrace(member, now);
     const w = war(data, member.tag, from, now), r = raid(data, member, now), d = donations(data, member.tag, now - 28 * DAY, now);
@@ -211,23 +228,31 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
       krieg: { value: w.possible ? (w.used / w.possible) * 100 : null, text: w.possible ? `${w.used} von ${w.possible} Angriffen (30 Tage)` : "Kein gewerteter Krieg" },
       raid: { value: r.value, text: r.count ? `${r.attacks} Angriffe an ${r.count} Wochenenden, 5 je Wochenende = 100` : "Kein gewertetes Raid-Wochenende" },
       /* Wurzelkurve: wenig Spenden wird nicht übermäßig bestraft */
-      spenden: !grace && d.span >= 2 && anyDonations
+      spenden: !grace && d.span >= 1 && anyDonations
         ? { value: Math.sqrt(Math.min(1, d.perWeek / cfg.donationCap)) * 100, text: `${Math.round(d.perWeek)} pro 7 Tage, ab ${cfg.donationCap} volle Punkte` }
-        : { value: null, text: grace ? "Schonfrist" : d.span < 2 ? "Zu wenig Verlauf" : "Im Clan wurde noch nicht gespendet" },
+        : { value: null, text: grace ? "Schonfrist" : d.span < 1 ? "Zu wenig Verlauf" : "Im Clan wurde noch nicht gespendet" },
       chat: { value: grace ? null : c.value, text: grace ? "Schonfrist" : c.weeks ? `Beteiligt in ${c.active} von ${c.weeks} erfassten Wochen` : "Noch nichts erfasst" },
       spiele: { value: g.length ? (g.reduce((a, p) => a + Math.min(1, p.points / cfg.gamesTarget), 0) / g.length) * 100 : null,
         text: g.length ? `${g.map((p) => p.points).join(" und ")} Punkte in den letzten Clanspielen, ${cfg.gamesTarget} = 100` : grace ? "Schonfrist" : "Keine auswertbaren Clanspiele" },
     };
-    let sum = 0, weight = 0, all = 0;
+    parts.angriffe = grace ? { value: null, text: "Schonfrist" } : activity(data, member, now, cfg.activeDays);
+    /* Datenbasis je Bereich (0 bis 1): volle Aussagekraft ab 3 Kriegen, 4 Raids, 4 Wochen Spenden/Chat, 2 Clanspielen, 7 Tagen Angriffen */
+    const conf = { krieg: w.possible / 6, raid: r.count / 4, spenden: d.span / 28, chat: c.weeks / 4, spiele: g.length / 2,
+      angriffe: Math.max(0.25, (now - ts(member.first_seen)) / (7 * DAY)) };
+    for (const k in parts) parts[k].conf = parts[k].value == null ? 0 : Math.max(0, Math.min(1, conf[k]));
+    let sum = 0, weight = 0, all = 0, known = 0;
     for (const k in parts) {
       const x = Number(cfg.weights[k]) || 0;
       all += x;
-      if (parts[k].value != null) { sum += parts[k].value * x; weight += x; }
+      /* Wenig Daten: nah am Startwert. Mehr Daten: die Leistung zählt voll. */
+      if (parts[k].value != null) { sum += parts[k].value * x * parts[k].conf; weight += x; known += parts[k].conf * x; }
     }
     /* Nur Chat (Standardwert) ist keine Grundlage für eine Zahl */
-    const enough = weight && ["krieg", "raid", "spenden", "spiele"].some((k) => parts[k].value != null);
-    const base = enough ? sum / weight : null;
-    return { parts, base, coverage: all ? weight / all : 0, provisional: base != null && weight / all < 0.6, war: w, raid: r, games: g, chat: c, donations: d,
+    const enough = weight && ["krieg", "raid", "spenden", "spiele", "angriffe"].some((k) => parts[k].value != null);
+    /* Erst der Schnitt nach Aussagekraft, dann Richtung Startwert gedämpft, solange insgesamt wenig Daten da sind */
+    const trust = all ? Math.sqrt(Math.min(1, known / all / 0.6)) : 0;
+    const base = enough && known ? cfg.start + (sum / known - cfg.start) * trust : null;
+    return { parts, base, coverage: all ? known / all : 0, provisional: base != null && known / all < 0.5, war: w, raid: r, games: g, chat: c, donations: d,
       total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + (member.adjust || 0)))) };
   }
 
@@ -242,13 +267,14 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     const week = war(data, member.tag, t - 7 * DAY, t), open = openWarnings(data, member.tag, t), warns = open.length;
     const red = [], yellow = [];
     if (open.some((e) => e.severity === 3)) red.push("schwerer Vorfall offen");
-    if (s.total < 45) red.push(`Wert ${s.total}`);
+    /* Vorläufige Werte färben die Ampel nicht, nur konkrete Versäumnisse */
+    if (!s.provisional && s.total < 45) red.push(`Wert ${s.total}`);
     if (s.war.missed >= 2) red.push(`${s.war.missed} Kriegsangriffe verpasst`);
     if (s.raid.skipped >= 2) red.push(`${s.raid.skipped} Raid-Wochenenden ohne Angriff`);
-    if (s.total < 75) yellow.push(`Wert ${s.total}`);
+    if (!s.provisional && s.total < 75) yellow.push(`Wert ${s.total}`);
     if (week.missed >= 1) yellow.push("Kriegsangriff in 7 Tagen verpasst");
     if (warns) yellow.push("offene Verwarnung");
-    return red.length ? { level: 2, reasons: red } : yellow.length ? { level: 1, reasons: yellow } : { level: 0, reasons: [] };
+    return red.length ? { level: 2, reasons: red } : yellow.length ? { level: 1, reasons: yellow } : s.provisional ? { level: -1, reasons: ["Wert noch vorläufig"] } : { level: 0, reasons: [] };
   }
 
   /* Trägheit: schlechter gilt sofort, besser erst nach 7 Tagen am Stück */
@@ -274,7 +300,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 /* Regeltext für Mitglieder. Wird in der App und auf regeln.html benutzt. */
 (function (root) {
   "use strict";
-  const NAMES = { krieg: "Clankrieg", raid: "Raid-Wochenende", spenden: "Spenden", chat: "Chat & Engagement", spiele: "Clanspiele" };
+  const NAMES = { krieg: "Clankrieg", raid: "Raid-Wochenende", spenden: "Spenden", chat: "Chat & Engagement", spiele: "Clanspiele", angriffe: "Angriffstage" };
   function sections(settings) {
     const c = Score.config(settings), w = c.weights, all = Object.keys(NAMES).reduce((s, k) => s + (Number(w[k]) || 0), 0) || 1;
     const pct = (k) => Math.round(((Number(w[k]) || 0) / all) * 100) + " %";
@@ -285,7 +311,8 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         `Spenden ${pct("spenden")}: letzte 4 Wochen, ab ${c.donationCap} pro 7 Tage volle Wertung.`,
         `Chat ${pct("chat")}: Wochen, in denen du dich beteiligt hast. Der Inhalt wird nicht gespeichert.`,
         `Clanspiele ${pct("spiele")}: die letzten 2, ${c.gamesTarget} Punkte = volle Wertung.`,
-        "Beruht dein Wert auf weniger als 60 % der Bereiche, gilt er als vorläufig.",
+        `Angriffstage ${pct("angriffe")}: an wie vielen der letzten 7 Tage du angegriffen hast, ab ${c.activeDays} Tagen volle Wertung.`,
+        `Alle starten bei ${c.start}. Je mehr Daten es gibt, desto stärker zählt deine Leistung. Bis dahin ist der Wert vorläufig.`,
         "Spendet im ganzen Clan niemand, werden Spenden nicht gewertet.",
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
@@ -293,15 +320,15 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         "Grün: alles in Ordnung.",
         "Gelb: Wert unter 75, ein Kriegsangriff in den letzten 7 Tagen verpasst oder eine offene Verwarnung.",
         "Rot: Wert unter 45, 2 verpasste Kriegsangriffe in 30 Tagen, 2 Raid-Wochenenden ohne Angriff oder ein schwerer Vorfall.",
-        "Grau: neu, abgemeldet oder zu wenig Daten.",
+        "Grau: neu, abgemeldet oder Wert noch vorläufig.",
         "Schlechter gilt sofort, besser erst nach 7 Tagen.",
       ]],
       ["Fair bleiben", [
-        "Normale Angriffe (Zeitpunkt, Sterne, Beute) werden nur zur Info erfasst und zählen nicht für den Wert.",
+        "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
         "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
         "Urlaub oder keine Zeit? Vorher abmelden, dann gibt es keinen Nachteil.",
         "Niemand wird automatisch gekickt oder befördert. Das entscheidet immer die Leitung.",
-        "Gespeichert werden Spieldaten, Chat-Beteiligung, Abmeldungen und Vorfälle. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
+        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen und Vorfälle. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
       ]],
     ];
   }
@@ -328,7 +355,8 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
   C.mockApi = function () {
     const DAY = 864e5, now = Date.now(), iso = (ago) => new Date(now - ago * DAY).toISOString(), day = (ago) => C.day(now - ago * DAY);
     const T = { settings: [{ id: 1, clan_tag: "#TEST", clan_name: "Testclan", data: {}, last_sync: iso(0.05), warnings: [] }],
-      members: [], snapshots: [], wars: [], war_members: [], raids: [], raid_members: [], events: [], chat_marks: [], score_history: [], audit: [], absences: [], entries: [], war_plan: [], news: [], battles: [] };
+      members: [], snapshots: [], wars: [], war_members: [], raids: [], raid_members: [], events: [], chat_marks: [], score_history: [], audit: [], absences: [], entries: [], war_plan: [], news: [], battles: [], capital: [] };
+    T.clan_info = { hall: 6, points: 1850, districts: [{ name: "Capital Peak", level: 6 }, { name: "Barbarian Camp", level: 4 }], raids: [6, 13, 20, 27].map((d, i) => ({ start: iso(d), state: "ended", loot: 140000 - i * 9000, attacks: 40 - i * 2, districts: 30 - i, members: 8 })) };
     /* Name, Rolle, Rathaus, Kriegsangriffe je Krieg, Raid-Angriffe, Spenden pro Tag, Chat-Stufe */
     const people = [["Beispiel Falke", "leader", 16, 2, 6, 45, 2], ["Beispiel Luchs", "coLeader", 15, 2, 5, 30, 2], ["Beispiel Otter", "admin", 14, 2, 6, 55, 1],
       ["Beispiel Wolf", "member", 14, 2, 4, 14, 1], ["Beispiel Dachs", "member", 13, 1, 3, 8, 1], ["Beispiel Uhu", "member", 12, 2, 5, 22, 2],
@@ -363,6 +391,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     T.events.push({ id: ++id, at: iso(2), tag: "#T8", text: "Beispiel Igel ist dem Clan beigetreten" });
 
     people.forEach((p, i) => { for (let k = 0; k < p[4] * 2; k++) T.battles.push({ tag: "#T" + i, at: iso(0.2 + k * 0.9 + i * 0.1), type: "HOME_VILLAGE", stars: 1 + ((i + k) % 3), destruction: 70, opp_th: p[2], loot: [{ name: "Gold", amount: 300000 }, { name: "Elixir", amount: 250000 }, { name: "Dark Elixir", amount: 2000 }] }); });
+    people.forEach((p, i) => { for (const d of [21, 14, 7, 0]) T.capital.push({ tag: "#T" + i, day: day(d), total: 100000 + (28 - d) * p[4] * 900 }); });
     const match = (m) => (row) => Object.entries(m).every(([k, v]) => row[k] === v);
     /* Protokoll wie in der echten Datenbank (dort übernehmen das Trigger) */
     const LOGGED = { entries: 1, absences: 1, chat_marks: 1, members: ["status", "watchlist", "adjust", "adjust_reason"], settings: ["clan_tag", "data"] };
@@ -424,8 +453,10 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
           sb.from("audit").select("*").order("id", { ascending: false }).limit(200).then(check)]);
         const data = Object.fromEntries(names.map((n, i) => [n, results[i]]));
         /* Fehlt die Tabelle noch, läuft die Seite ohne Angriffe weiter */
-        const battles = await all("battles", "at,tag", ["at", new Date(Date.now() - 30 * 864e5).toISOString()]).catch(() => []);
-        return { ...data, battles, settings: data.settings[0], snapshots: results[names.length], events: results[names.length + 1], audit: results[names.length + 2] };
+        const battles = await all("battles", "at,tag", ["at", new Date(Date.now() - 60 * 864e5).toISOString()]).catch(() => []);
+        const capital = await all("capital", "tag,day").catch(() => []);
+        const info = await all("clan_info", "id").catch(() => []);
+        return { ...data, capital, clan_info: info[0]?.data || null, battles, settings: data.settings[0], snapshots: results[names.length], events: results[names.length + 1], audit: results[names.length + 2] };
       },
       /* Alle Tabellen vollständig, ohne die Grenzen der normalen Anzeige */
       async backup() {
@@ -434,6 +465,8 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         const out = {};
         for (const [t, order] of Object.entries(spec)) out[t] = await all(t, order);
         out.battles = await all("battles", "at,tag").catch(() => []);
+        out.capital = await all("capital", "tag,day").catch(() => []);
+        out.clan_info = await all("clan_info", "id").catch(() => []);
         return out;
       },
       async insert(t, row) { check(await sb.from(t).insert(row)); },
@@ -474,6 +507,19 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     catch (e) { b.disabled = false; C.toast(e.message); }
   };
 
+  /* Wer lange nicht angegriffen hat. Nur wenn aktuelle Daten da sind, sonst gäbe es Fehlalarm. Abgemeldete fehlen. */
+  function inactive(list, away) {
+    const all = C.data.battles || [], limit = 4;
+    if (!all.some((b) => Date.now() - new Date(b.at) < 2 * C.DAY)) return "";
+    const rows = list.filter((m) => !away.some((a) => a.tag === m.tag))
+      .map((m) => ({ m, last: Math.max(0, ...all.filter((b) => b.tag === m.tag).map((b) => +new Date(b.at))) }))
+      .map((x) => ({ ...x, days: x.last ? Math.floor((Date.now() - x.last) / C.DAY) : null }))
+      .filter((x) => x.days == null || x.days >= limit)
+      .sort((a, b) => (b.days ?? 999) - (a.days ?? 999));
+    if (!rows.length) return "";
+    return `<h2>Lange kein Angriff</h2><div class="card"><ul>${rows.map((x) => `<li>${C.link(x.m)}: ${x.days == null ? "kein Angriff im Log, bitte im Spiel prüfen" : `seit ${x.days} Tagen`}</li>`).join("")}</ul></div>`;
+  }
+
   C.views.dashboard = { title: "Start", render() {
     const d = C.data, list = C.active(), st = d.settings, today = C.day();
     const lights = list.map((m) => [m, C.lightOf(m)]);
@@ -491,6 +537,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     <div class="stats"><div class="card">Mitglieder<span class="big">${list.length}</span></div><div class="card">Ø Spenden (Saison)<span class="big">${C.num(avg)}</span></div><div class="card">Offene Angriffe<span class="big">${open}</span></div><div class="card">Abgemeldet<span class="big">${away.filter((a) => a.from_day <= today).length}</span></div></div>
     <h2>Ampel</h2><p class="row"><span class="good">${count(0)} grün</span><span class="warn">${count(1)} gelb</span><span class="bad">${count(2)} rot</span><span class="grey">${count(-1)} grau</span></p>
     <div class="card"><ul>${lights.filter((x) => x[1].level > 0).sort((a, b) => b[1].level - a[1].level).map(([m, l]) => `<li>${C.lightHtml(l)} ${C.link(m)}: ${C.esc(l.reasons.join(", "))}</li>`).join("") || "<li>Niemand auf Gelb oder Rot.</li>"}</ul></div>
+    ${inactive(list, away.filter((x) => x.from_day <= today))}
     <h2>Aktueller Krieg</h2>${wars.length ? `<div class="grid">${wars.map(warCard).join("")}</div>` : '<p class="mut">Gerade kein Krieg bekannt.</p>'}
     ${notes.length ? `<h2>Warnungen</h2><div class="card warn"><ul>${notes.map((n) => `<li>${C.esc(n)}</li>`).join("")}</ul></div>` : ""}
     <h2>Letzte Änderungen</h2><div class="card"><ul>${[...d.events].sort((a, b) => String(b.at).localeCompare(a.at)).slice(0, 6).map((e) => `<li><span class="mut">${C.dt(e.at)}</span> ${C.esc(e.text)}</li>`).join("") || "<li>Noch keine.</li>"}</ul></div>
@@ -505,12 +552,13 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 (function (C) {
   const STATUS = ["normal", "Probezeit", "zuverlässig", "beobachten", "Kandidat Beförderung", "Kandidat Rauswurf"];
   const KIND = (C.KIND = { notiz: "Notiz", verwarnung: "Verwarnung", befoerderung: "Beförderung", degradierung: "Degradierung" });
-  const NAMES = { krieg: "Krieg", raid: "Raids", spenden: "Spenden", chat: "Chat & Engagement", spiele: "Clanspiele" };
+  const NAMES = { krieg: "Krieg", raid: "Raids", spenden: "Spenden", chat: "Chat & Engagement", spiele: "Clanspiele", angriffe: "Aktive Angriffstage" };
   const CHAT = (C.CHAT = [["gespraech", "Gespräch"], ["hilfe", "Geholfen"], ["strategie", "Strategie"], ["organisation", "Organisiert"]]);
   const trend = (m) => { const a = score(m).total, b = Score.score(m, C.data, C.data.settings.data, Date.now() - 14 * C.DAY).total; return a == null || b == null || a === b ? "" : a > b ? ` <span class="good">▲${a - b}</span>` : ` <span class="bad">▼${b - a}</span>`; };
   const score = (m) => Score.score(m, C.data, C.data.settings.data);
   C.scoreHtml = (s) => (s.total == null ? '<span class="mut">–</span>' : `<b class="${s.total >= 75 ? "good" : s.total >= 45 ? "warn" : "bad"}">${s.total}</b>${s.provisional ? ' <span class="mut">vorläufig</span>' : ""}`);
 
+  C.chart = chart;
   function chart(title, points) {
     const p = points.filter((x) => x[1] != null);
     if (p.length < 2) return `<div class="card"><h3>${title}</h3><p class="mut">Ab zwei Messpunkten.</p></div>`;
@@ -547,7 +595,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     return `<h2>${C.esc(m.name)} <span class="mut">${C.esc(m.tag)}</span></h2>
     <p>${C.lightHtml(l)} <span class="mut">${C.esc(l.reasons.join(", "))}</span></p>
     <p class="mut">Basiert auf ${s.war.wars} Kriegen, ${s.raid.count} Raid-Wochenenden, ${Math.floor(s.donations.span)} Tagen Spendenverlauf und ${s.chat.weeks} Chat-Wochen.${s.war.partial ? ` ${s.war.partial} Krieg(e) unvollständig erfasst, fehlende Angriffe nicht gewertet.` : ""}</p>
-    <p>Datenabdeckung: <b>${Math.round(s.coverage * 100)} %</b>${s.provisional ? ' <span class="warn">Wert ist vorläufig, noch nicht mit anderen vergleichen.</span>' : ""}</p>
+    <p>Datenbasis: <b>${Math.round(s.coverage * 100)} %</b>${s.provisional ? ' <span class="warn">Wert ist vorläufig, noch nicht mit anderen vergleichen.</span>' : ""}</p>
     <h2>Zeitvergleich</h2><div class="card scroll"><table><tr><th></th><th>7 Tage</th><th>30 Tage</th><th>Gesamt</th></tr>${(() => {
       const spans = [now - 7 * C.DAY, now - 30 * C.DAY, 0];
       const row = (label, f) => `<tr><th>${label}</th>${spans.map((from) => `<td>${f(from)}</td>`).join("")}</tr>`;
@@ -557,8 +605,8 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     })()}</table><p class="mut">Spenden reichen höchstens 90 Tage zurück. Der Verlauf beginnt mit der Einrichtung.</p></div>
     <h2>Live aus der API</h2><div class="stats"><div class="card">Rathaus<span class="big">${C.num(m.th)}</span></div><div class="card">Trophäen<span class="big">${C.num(m.trophies)}</span>${C.esc(m.league)}</div><div class="card">Gespendet / erhalten<span class="big">${C.num(m.donations)} / ${C.num(m.received)}</span>laufende Saison</div><div class="card">${C.ROLE[m.role] || C.esc(m.role)}<span class="big">#${C.num(m.clan_rank)}</span>Kriegsstatus: ${m.war_pref === "in" ? "An" : m.war_pref === "out" ? "Aus" : "?"}</div></div>
     <div class="grid" style="margin-top:12px">${chart("Aktivitätswert", trend)}${chart("Spendenzähler", snaps.map((x) => [x.at, x.donations]))}${chart("Trophäen", snaps.map((x) => [x.at, x.trophies]))}</div>
-    <h2>So entsteht der Wert</h2><div class="card">${Object.entries(s.parts).map(([k, p]) => `<h3>${NAMES[k]} (${cfg.weights[k]} %): ${p.value == null ? "nicht gewertet" : Math.round(p.value)}</h3><p class="mut">${C.esc(p.text)}</p>`).join("")}
-      <p>Schnitt der gewerteten Teile: <b>${s.base == null ? "–" : Math.round(s.base)}</b>, Korrektur ${m.adjust > 0 ? "+" : ""}${m.adjust} ${C.esc(m.adjust_reason)} = <b>${C.scoreHtml(s)}</b></p></div>
+    <h2>So entsteht der Wert</h2><div class="card">${Object.entries(s.parts).map(([k, p]) => `<h3>${NAMES[k]} (${cfg.weights[k]} %): ${p.value == null ? "nicht gewertet" : Math.round(p.value) + ` <span class="mut">(Datenbasis ${Math.round(p.conf * 100)} %)</span>`}</h3><p class="mut">${C.esc(p.text)}</p>`).join("")}
+      <p class="mut">Mit wenig Daten liegt der Wert nahe 50. Je mehr Daten, desto stärker zählt die Leistung.</p><p>Wert vor Korrektur: <b>${s.base == null ? "–" : Math.round(s.base)}</b>, Korrektur ${m.adjust > 0 ? "+" : ""}${m.adjust} ${C.esc(m.adjust_reason)} = <b>${C.scoreHtml(s)}</b></p></div>
     <h2>Deine Eingaben</h2><div class="grid">
       <form class="card" data-form="member" data-tag="${C.esc(m.tag)}"><div class="row"><label>Status<select name="status">${C.options(STATUS.map((x) => [x, x]), m.status)}</select></label><label>Korrektur<input type="number" name="adjust" min="-100" max="100" value="${m.adjust}"></label></div>
         <label>Begründung (bei Korrektur Pflicht)<input name="adjust_reason" value="${C.esc(m.adjust_reason)}"></label><label class="inline" style="margin:10px 0"><input type="checkbox" name="watchlist" ${m.watchlist ? "checked" : ""}>Beobachtungsliste</label><button class="p">Speichern</button></form>
@@ -568,7 +616,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     <h2>Vorfälle und Entscheidungen</h2><div class="card"><ul>${entries.map((e) => C.entryHtml(e)).join("")}
       ${away.map((a) => `<li><span class="tag">Abmeldung</span>${C.dt(a.from_day)} bis ${C.dt(a.to_day)} ${C.esc(a.reason)} ${del("absences", a.id)}</li>`).join("")}${entries.length + away.length ? "" : "<li>Noch nichts.</li>"}</ul></div>
     <h2>Änderungsprotokoll</h2><div class="card"><ul>${C.auditHtml(d.audit.filter((a) => a.tag === m.tag).slice(0, 8))}</ul></div>
-    <h2>Gespeicherte Bewertungen</h2><div class="card scroll"><table><tr><th>Datum</th><th>Wert</th><th>Krieg</th><th>Raid</th><th>Spenden</th><th>Chat</th><th>Clanspiele</th></tr>${d.score_history.filter((h) => h.tag === m.tag).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 14).map((h) => `<tr><td>${C.dt(h.day)}</td><td><b>${h.total ?? "–"}</b></td>${["krieg", "raid", "spenden", "chat", "spiele"].map((k) => `<td>${h.parts?.[k] ?? "–"}</td>`).join("")}</tr>`).join("")}</table></div>
+    <h2>Gespeicherte Bewertungen</h2><div class="card scroll"><table><tr><th>Datum</th><th>Wert</th><th>Krieg</th><th>Raid</th><th>Spenden</th><th>Chat</th><th>Clanspiele</th><th>Angriffe</th></tr>${d.score_history.filter((h) => h.tag === m.tag).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 14).map((h) => `<tr><td>${C.dt(h.day)}</td><td><b>${h.total ?? "–"}</b></td>${["krieg", "raid", "spenden", "chat", "spiele", "angriffe"].map((k) => `<td>${h.parts?.[k] ?? "–"}</td>`).join("")}</tr>`).join("")}</table></div>
     <h2>Kriegshistorie</h2><div class="card scroll"><table><tr><th>Datum</th><th>Gegner</th><th>Angriffe</th><th>Sterne</th></tr>${wars.map(([w, x]) => `<tr><td>${C.dt(w.start_time)}</td><td>${C.esc(w.opponent)}</td><td>${x.attacks.length}/${w.attacks_per_member}</td><td>${x.attacks.reduce((a, b) => a + b.stars, 0)}</td></tr>`).join("")}</table></div>
     <form class="card row" data-form="oldwar" data-tag="${C.esc(m.tag)}" style="margin-top:12px"><h3 style="width:100%">Alten Krieg nachtragen</h3><label>Datum<input type="date" name="day" max="${C.day()}" required></label><label>Gegner<input name="opponent"></label><label>Angriffe (0–2)<input type="number" name="used" min="0" max="2" required></label><label>Sterne<input type="number" name="stars" min="0" max="6" value="0"></label><button>Nachtragen</button></form>
     <h2>Clanspiele</h2><div class="card"><ul>${Score.games(d, m, now).map((p) => `<li>${C.dt(p.start)}: <b>${C.num(p.points)}</b> Punkte</li>`).join("") || "<li>Noch keine auswertbaren Clanspiele.</li>"}</ul><p class="mut">Insgesamt im Spiel: ${C.num(m.cg_total)}</p></div>
@@ -974,7 +1022,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
       <form class="card" data-form="news"><label>Titel<input name="title" required></label><label>Text<textarea name="text"></textarea></label><button class="p">Speichern</button></form>
       <ul class="card" style="margin-top:12px">${[...C.data.news].sort((a, b) => b.id - a.id).map((x) => `<li><b>${C.esc(x.title)}</b> <span class="mut">${C.dt(x.day)}</span><br>${C.esc(x.text)}<div class="row"><button data-act="copyNews" data-id="${x.id}">Kopieren</button><button data-act="del" data-table="news" data-id="${x.id}">${C.armed === "news" + x.id ? "Wirklich?" : "Löschen"}</button></div></li>`).join("") || "<li>Noch keine.</li>"}</ul>
       <h2>Clan verbinden</h2><form class="card row" data-form="tag"><label>Clantag<input name="tag" value="${C.esc(st.clan_tag)}" required></label><button class="p">Speichern</button></form>
-      <h2>Bewertung</h2><form class="card" data-form="config"><div class="row">${n("krieg", "Krieg %", w.krieg)}${n("raid", "Raids %", w.raid)}${n("spenden", "Spenden %", w.spenden)}${n("chat", "Chat %", w.chat)}${n("spiele", "Clanspiele %", w.spiele)}${n("donationCap", "Spenden/7 Tage = 100", cfg.donationCap)}${n("gamesTarget", "Clanspiele-Punkte = 100", cfg.gamesTarget)}</div><p><button class="p">Speichern</button></p></form>
+      <h2>Bewertung</h2><form class="card" data-form="config"><div class="row">${n("krieg", "Krieg %", w.krieg)}${n("raid", "Raids %", w.raid)}${n("spenden", "Spenden %", w.spenden)}${n("chat", "Chat %", w.chat)}${n("spiele", "Clanspiele %", w.spiele)}${n("angriffe", "Angriffstage %", w.angriffe)}${n("activeDays", "Tage/Woche = 100", cfg.activeDays)}${n("donationCap", "Spenden/7 Tage = 100", cfg.donationCap)}${n("gamesTarget", "Clanspiele-Punkte = 100", cfg.gamesTarget)}</div><p><button class="p">Speichern</button></p></form>
       <h2>Spieler-Token prüfen</h2><p class="mut">Vorbereitung für den Mitglieder-Login. Der Spieler findet den Token im Spiel unter Einstellungen → Weitere Einstellungen. Nur mit echten Daten.</p>
       <form class="card row" data-form="verify"><label>Spielertag<input name="tag" required></label><label>API-Token des Spielers<input name="token" required autocomplete="off"></label><button>Prüfen</button></form>
       <p class="mut">Abzeichen, Monats-Challenges und Abstimmungen: später.</p>
@@ -984,11 +1032,77 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
   C.forms.tag = (v) => { let t = v.tag.trim().toUpperCase().replace(/\s/g, ""); if (!t.startsWith("#")) t = "#" + t; C.save(C.api.update("settings", { id: 1 }, { clan_tag: t }), "Gespeichert. Jetzt auf Start aktualisieren."); };
   C.forms.config = (v) => {
     const x = (k) => Math.max(0, Number(v[k]) || 0);
-    C.save(C.api.update("settings", { id: 1 }, { data: { weights: { krieg: x("krieg"), raid: x("raid"), spenden: x("spenden"), chat: x("chat"), spiele: x("spiele") }, donationCap: Math.max(1, x("donationCap")), gamesTarget: Math.max(1, x("gamesTarget")) } }), "Gespeichert.");
+    C.save(C.api.update("settings", { id: 1 }, { data: { weights: { krieg: x("krieg"), raid: x("raid"), spenden: x("spenden"), chat: x("chat"), spiele: x("spiele"), angriffe: x("angriffe") }, activeDays: Math.min(7, Math.max(1, x("activeDays"))), donationCap: Math.max(1, x("donationCap")), gamesTarget: Math.max(1, x("gamesTarget")) } }), "Gespeichert.");
   };
   C.forms.verify = async (v) => { try { C.toast((await C.api.verify(v.tag.trim(), v.token.trim())) ? "Token ist gültig." : "Token ungültig oder Mock-Modus."); } catch (e) { C.toast(e.message); } };
   C.actions.copyNews = (b) => { const x = C.data.news.find((n) => n.id === Number(b.dataset.id)); C.copy(x.title + ": " + x.text); };
   C.actions.logout = async () => { await C.api.logout(); location.reload(); };
+})(window.CCC);
+
+</script>
+<script>
+/* Entwicklung des ganzen Clans und Clanstadt */
+(function (C) {
+  const table = (head, rows) => `<div class="card scroll"><table><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const stat = (label, value, sub = "") => `<div class="card">${label}<span class="big">${value}</span>${sub}</div>`;
+
+  /* Die letzten 8 Wochen, älteste zuerst. Nur Wochen mit Daten. */
+  function weekly(get) {
+    const out = [], monday = +new Date(C.monday() + "T00:00:00");
+    for (let i = 7; i >= 0; i--) {
+      const from = monday - i * 7 * C.DAY, v = get(from, from + 7 * C.DAY);
+      if (v != null) out.push([new Date(from + C.DAY / 2).toISOString(), v]);
+    }
+    return out;
+  }
+
+  function capital() {
+    const d = C.data, info = d.clan_info, week = C.day(Date.now() - 7 * C.DAY);
+    const raids = info?.raids?.length ? info.raids : d.raids.map((r) => ({ start: r.start_time, state: r.state, loot: r.loot, members: d.raid_members.filter((x) => +new Date(x.raid_start) === +new Date(r.start_time)).length }));
+    const sorted = [...raids].sort((a, b) => String(b.start).localeCompare(a.start));
+    const done = sorted.filter((r) => r.state === "ended").slice().reverse();
+    const gold = C.active().map((m) => {
+      const list = (d.capital || []).filter((x) => x.tag === m.tag).sort((a, b) => a.day.localeCompare(b.day));
+      if (!list.length) return null;
+      const last = list[list.length - 1].total, before = [...list].reverse().find((x) => x.day <= week) || list[0];
+      return { m, total: last, week: last - before.total, since: last - list[0].total };
+    }).filter(Boolean).sort((a, b) => b.week - a.week || b.total - a.total);
+    return `<h2>Clanstadt</h2>${info ? `<div class="stats">${stat("Hauptstadthalle", C.num(info.hall))}${stat("Hauptstadtpunkte", C.num(info.points))}</div>
+      <div class="card" style="margin-top:12px"><h3>Distrikte</h3><ul>${(info.districts || []).map((x) => `<li>${C.esc(x.name)}: Stufe ${C.num(x.level)}</li>`).join("")}</ul></div>` : '<p class="mut">Stufen und Distrikte erscheinen nach dem nächsten Abruf.</p>'}
+      <h2>Gespendetes Hauptstadtgold</h2>${gold.length ? table(["Name", "7 Tage", "Seit Erfassung", "Insgesamt"], gold.map((g) => [C.link(g.m), C.num(g.week), C.num(g.since), C.num(g.total)])) + '<p class="mut">Nur zur Info. "Insgesamt" zählt auch frühere Clans mit.</p>' : '<p class="mut">Noch nicht erfasst.</p>'}
+      <h2>Raid-Wochenenden</h2>${sorted.length ? table(["Start", "Beute", "Angreifer", "Angriffe", "Zerstörte Distrikte"], sorted.map((r) => [C.dt(r.start) + (r.state === "ended" ? "" : " (läuft)"), C.num(r.loot), C.num(r.members), C.num(r.attacks), C.num(r.districts)])) : '<p class="mut">Noch keine.</p>'}
+      <div class="grid" style="margin-top:12px">${C.chart("Raid-Beute", done.map((r) => [r.start, r.loot]))}${C.chart("Angreifer je Wochenende", done.map((r) => [r.start, r.members]))}</div>`;
+  }
+
+  C.views.statistik = { title: "Clan-Statistik", render() {
+    const d = C.data, now = Date.now();
+    const wars = d.wars.filter((w) => w.state === "warEnded" && w.type !== "manual").sort((a, b) => String(b.end_time).localeCompare(a.end_time));
+    const won = wars.filter((w) => w.stars > w.opp_stars).length, lost = wars.filter((w) => w.stars < w.opp_stars).length;
+    let used = 0, possible = 0;
+    for (const w of wars) for (const m of d.war_members.filter((x) => x.war_id === w.id)) { used += m.attacks.length; possible += w.attacks_per_member; }
+
+    const donations = weekly((from, to) => {
+      const parts = d.members.map((m) => Score.donations(d, m.tag, from, Math.min(to, now))).filter((x) => x.span > 0);
+      return parts.length ? parts.reduce((s, x) => s + x.sum, 0) : null;
+    });
+    const active = weekly((from, to) => {
+      const tags = new Set((d.battles || []).filter((b) => +new Date(b.at) >= from && +new Date(b.at) < to).map((b) => b.tag));
+      return tags.size || null;
+    });
+    const days = {};
+    for (const h of d.score_history) if (h.total != null) (days[h.day] ||= []).push(h.total);
+    const score = Object.keys(days).sort().slice(-56).map((k) => [k, Math.round(days[k].reduce((a, b) => a + b, 0) / days[k].length)]);
+    const count = {};
+    for (const s of d.snapshots) (count[C.day(s.at)] ||= new Set()).add(s.tag);
+    const size = Object.keys(count).sort().map((k) => [k, count[k].size]);
+
+    return `<h2>Clan-Statistik</h2>
+      <div class="stats">${stat("Mitglieder", C.active().length)}${stat("Kriege", wars.length, `${won} gewonnen, ${lost} verloren, ${wars.length - won - lost} unentschieden`)}${stat("Genutzte Kriegsangriffe", possible ? Math.round((used / possible) * 100) + " %" : "–", possible ? `${used} von ${possible}` : "noch kein beendeter Krieg")}</div>
+      <p class="mut">Verläufe brauchen mindestens zwei Messpunkte. Aussagekräftig werden sie nach einigen Wochen.</p>
+      <div class="grid">${C.chart("Mitgliederzahl", size)}${C.chart("Spenden pro Woche", donations)}${C.chart("Mitglieder mit Angriffen je Woche", active)}${C.chart("Durchschnittlicher Wert", score)}</div>
+      ${wars.length ? `<h2>Letzte Kriege</h2>${table(["Ende", "Gegner", "Sterne", "Ergebnis"], wars.slice(0, 10).map((w) => [C.dt(w.end_time), C.esc(w.opponent), `${w.stars} : ${w.opp_stars}`, w.stars > w.opp_stars ? "Sieg" : w.stars < w.opp_stars ? "Niederlage" : "Unentschieden"]))}` : ""}
+      ${capital()}`;
+  } };
 })(window.CCC);
 
 </script>
@@ -1042,7 +1156,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
       const mine = all.filter((b) => b.tag === m.tag).sort((a, b) => +new Date(b.at) - +new Date(a.at));
       return { m, last: mine[0]?.at, week: mine.filter((b) => +new Date(b.at) > week) };
     }).sort((a, b) => +new Date(b.last || 0) - +new Date(a.last || 0));
-    return `<h2>Angriffe (7 Tage)</h2><p class="mut">Nur zur Info, zählt nicht für den Wert. Das Spiel liefert nur die letzten Kämpfe, die Zahlen sind deshalb Mindestwerte. Beute in Tausend.</p>
+    return `<h2>Angriffe (7 Tage)</h2><p class="mut">Für den Wert zählen nur die Tage mit Angriffen, nicht Anzahl oder Beute. Das Spiel liefert nur die letzten Kämpfe, die Zahlen sind deshalb Mindestwerte. Beute in Tausend.</p>
       <div class="card scroll"><table><tr><th>Name</th><th>Letzter Angriff</th><th>Anzahl</th><th>Gold</th><th>Elixier</th><th>Dunkles</th></tr>${rows.map(({ m, last, week: w }) => {
         const s = loot(w), k = (v) => C.num(Math.round(v / 1000));
         return `<tr><td>${C.link(m)}</td><td>${last ? C.dtt(last) : "–"}</td><td>${w.length}</td><td>${k(s.Gold)}</td><td>${k(s.Elixier)}</td><td>${k(s.Dunkles)}</td></tr>`;
@@ -1080,7 +1194,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 <script>
 /* Start, Navigation und Ereignisse */
 (function (C) {
-  const GROUPS = [["Start", ["dashboard"]], ["Mitglieder", ["mitglieder", "vergleich"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht"]],
+  const GROUPS = [["Start", ["dashboard", "statistik"]], ["Mitglieder", ["mitglieder", "vergleich"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht"]],
     ["Spiele", ["spiele", "tipp"]], ["Einstellungen", ["verwaltung", "regeln", "backup"]]];
   C.render = () => {
     if (!C.data) return;
