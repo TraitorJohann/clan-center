@@ -83,16 +83,19 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
   const absent = (data, tag, t) => { const d = local(t); return data.absences.some((a) => a.tag === tag && a.from_day <= d && a.to_day >= d); };
   const inGrace = (m, t) => !!m.grace_until && ts(m.grace_until) > t;
 
-  /* Spendenzuwachs: fällt der Zähler (Saison-Reset), zählt der neue Stand */
+  /* Gezählte Spenden (nichts wird hochgerechnet). fällt der Zähler (Saison-Reset), zählt der neue Stand */
   function donations(data, tag, from, to) {
-    const list = data.snapshots.filter((s) => s.tag === tag && ts(s.at) >= from - DAY && ts(s.at) <= to).sort((a, b) => ts(a.at) - ts(b.at));
+    const all = data.snapshots.filter((s) => s.tag === tag && ts(s.at) <= to).sort((a, b) => ts(a.at) - ts(b.at));
+    /* Ausgangsstand ist der letzte Abruf vor dem Zeitraum, sonst der erste darin */
+    const before = all.filter((s) => ts(s.at) <= from && ts(s.at) >= from - DAY).pop();
+    const list = [...(before ? [before] : []), ...all.filter((s) => ts(s.at) > from)];
     let sum = 0;
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1].donations, b = list[i].donations;
       if (a != null && b != null) sum += b >= a ? b - a : b;
     }
     const span = list.length > 1 ? (ts(list[list.length - 1].at) - ts(list[0].at)) / DAY : 0;
-    return { sum, span, perWeek: span ? (sum / span) * 7 : null };
+    return { sum, span };
   }
 
   /* Kriege: nur wenn aufgestellt. Abgemeldet oder unvollständig erfasst: fehlende Angriffe zählen nicht. */
@@ -183,6 +186,18 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
     return { value: Math.min(1, days / need) * 100, text: `An ${days} von 7 Tagen angegriffen, ab ${Math.max(1, Math.round(need))} Tagen 100` };
   }
 
+  /* Gewertet erst ab 7 Tagen Verlauf mit den gezählten Spenden der letzten 7 Tage,
+     ab 21 Tagen mit dem Wochenschnitt. Wurzelkurve: wenig Spenden wird nicht übermäßig bestraft. */
+  function donationPart(data, tag, cfg, now, d, grace, anyDonations) {
+    const skip = (text) => ({ value: null, text });
+    if (grace) return skip("Schonfrist");
+    if (d.span < 7) return skip("Wird ab 7 Tagen Verlauf gewertet");
+    if (!anyDonations) return skip("Im Clan wurde noch nicht gespendet");
+    const average = d.span >= 21, week = average ? (d.sum / d.span) * 7 : donations(data, tag, now - 7 * DAY, now).sum;
+    const text = average ? `${d.sum} in ${Math.floor(d.span)} Tagen, im Schnitt ${Math.round(week)} je Woche` : `${week} in den letzten 7 Tagen gespendet`;
+    return { value: Math.sqrt(Math.min(1, week / cfg.donationCap)) * 100, text: `${text}, ab ${cfg.donationCap} je Woche volle Punkte` };
+  }
+
   function score(member, data, settings, now = Date.now()) {
     const cfg = config(settings), from = now - 30 * DAY, grace = inGrace(member, now);
     const w = war(data, member.tag, from, now), r = raid(data, member, now), d = donations(data, member.tag, now - 28 * DAY, now);
@@ -192,10 +207,7 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
     const parts = {
       krieg: { value: w.possible ? (w.used / w.possible) * 100 : null, text: w.possible ? `${w.used} von ${w.possible} Angriffen (30 Tage)` : "Kein gewerteter Krieg" },
       raid: { value: r.value, text: r.count ? `${r.attacks} Angriffe an ${r.count} Wochenenden, 5 je Wochenende = 100` : "Kein gewertetes Raid-Wochenende" },
-      /* Wurzelkurve: wenig Spenden wird nicht übermäßig bestraft */
-      spenden: !grace && d.span >= 1 && anyDonations
-        ? { value: Math.sqrt(Math.min(1, d.perWeek / cfg.donationCap)) * 100, text: `${Math.round(d.perWeek)} pro 7 Tage, ab ${cfg.donationCap} volle Punkte` }
-        : { value: null, text: grace ? "Schonfrist" : d.span < 1 ? "Zu wenig Verlauf" : "Im Clan wurde noch nicht gespendet" },
+      spenden: donationPart(data, member.tag, cfg, now, d, grace, anyDonations),
       chat: { value: grace ? null : c.value, text: grace ? "Schonfrist" : c.weeks ? `Beteiligt in ${c.active} von ${c.weeks} erfassten Wochen` : "Noch nichts erfasst" },
       spiele: { value: g.length ? (g.reduce((a, p) => a + Math.min(1, p.points / cfg.gamesTarget), 0) / g.length) * 100 : null,
         text: g.length ? `${g.map((p) => p.points).join(" und ")} Punkte in den letzten Clanspielen, ${cfg.gamesTarget} = 100` : grace ? "Schonfrist" : "Keine auswertbaren Clanspiele" },
@@ -273,7 +285,7 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
       ["So zählt dein Wert (0 bis 100)", [
         `Clankrieg ${pct("krieg")}: genutzte Angriffe der letzten 30 Tage, nur wenn du aufgestellt warst.`,
         `Raid-Wochenende ${pct("raid")}: die letzten 4 Wochenenden, 5 Angriffe = volle Wertung.`,
-        `Spenden ${pct("spenden")}: letzte 4 Wochen, ab ${c.donationCap} pro 7 Tage volle Wertung.`,
+        `Spenden ${pct("spenden")}: zählt ab 7 Tagen Verlauf, ab ${c.donationCap} je Woche volle Wertung. Nichts wird hochgerechnet.`,
         `Chat ${pct("chat")}: Wochen, in denen du dich beteiligt hast. Der Inhalt wird nicht gespeichert.`,
         `Clanspiele ${pct("spiele")}: die letzten 2, ${c.gamesTarget} Punkte = volle Wertung.`,
         `Angriffstage ${pct("angriffe")}: an wie vielen der letzten 7 Tage du angegriffen hast, ab ${c.activeDays} Tagen volle Wertung.`,
