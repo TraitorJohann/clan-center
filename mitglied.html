@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#241a33">
+<link rel="manifest" href="mitglied.webmanifest">
+<link rel="icon" href="icon-192.png">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Clanseite</title>
@@ -313,7 +315,7 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
       ["Ampel", [
-        "Rot, sobald eines zutrifft: 2 verpasste Kriegsangriffe in 30 Tagen, an 2 der letzten 4 Raid-Wochenenden nicht angegriffen, ein schwerer Vorfall ist offen oder der Wert liegt unter 45.",
+        "Rot, sobald eines zutrifft: 2 verpasste Kriegsangriffe in 30 Tagen, an 2 der letzten 4 Raid-Wochenenden nicht angegriffen, eine schwere Verwarnung ist offen oder der Wert liegt unter 45.",
         "Sonst gelb, sobald eines zutrifft: ein Kriegsangriff in den letzten 7 Tagen verpasst, eine offene Verwarnung oder der Wert liegt unter 75.",
         "Sonst grün.",
         "Solange der Wert vorläufig ist, färbt er die Ampel nicht. Ohne Versäumnis bleibt sie dann grau.",
@@ -432,7 +434,7 @@ window.Fantasy = (function () {
   const day = (t = Date.now()) => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const date = (s) => s.split("-").reverse().join(".");
   const c = window.CONFIG, DAY = 864e5, KEY = "ccc-code";
-  let code = "", D = null, F = null, draft = null, busy = false;
+  let code = "", D = null, F = null, S = null, draft = null, busy = false;
   const store = { get: () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }, set: (v) => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch {} } };
 
   async function rpc(name, args) {
@@ -451,6 +453,7 @@ window.Fantasy = (function () {
   async function fetchAll() {
     D = await rpc("member_home");
     F = await rpc("member_fantasy_home").catch((e) => ({ error: e.message }));
+    S = await rpc("member_signup").catch(() => null); /* ohne Datenbank-Update ausblenden */
   }
   async function load() {
     if (!code) return login();
@@ -475,6 +478,7 @@ window.Fantasy = (function () {
     const end = x.getTime() + 3 * DAY;
     return now < end ? { running: true, at: end } : { running: false, at: x.getTime() + 7 * DAY };
   }
+  const signupCard = () => (S ? `<h2>Nächster Clankrieg</h2><div class="card"><p class="row"><button data-act="signup" data-v="1" aria-pressed="${S.joining === true}" class="${S.joining === true ? "p" : ""}">Bin dabei</button><button data-act="signup" data-v="0" aria-pressed="${S.joining === false}" class="${S.joining === false ? "p" : ""}">Diesmal nicht</button></p><p class="mut">Nur eine Nachricht an die Leitung. Stell zusätzlich im Spiel deine Kriegsteilnahme ein.</p></div>` : "");
   function start() {
     const d = myData(), m = d.members[0], s = score(), w = D.war, mine = w && d.war_members.find((x) => x.war_id === w.id), raid = raidTimes();
     const tasks = [];
@@ -490,6 +494,7 @@ window.Fantasy = (function () {
     return `<h2>Hallo ${esc(m.name)}</h2>
       <a class="card tile" href="#ich"><span class="mut">Dein Wert</span><span class="big">${s.total == null ? "–" : s.total}</span><span class="mut">${s.total == null ? "Noch zu wenig Daten." : s.provisional ? "Vorläufig. Antippen für die Erklärung." : "Von 100. Antippen für die Erklärung."}</span></a>
       <h2>Offen</h2><div class="card">${tasks.length ? `<ul>${tasks.map(([t, k]) => `<li>${k ? `<a href="#${k}">${t} ›</a>` : `<b>${t}</b>`}</li>`).join("")}</ul>` : "Nichts offen."}</div>
+      ${signupCard()}
       <div class="stats"><div class="card">Krieg<span class="big small">${!w ? "Keiner" : w.open ? "Vorbereitung" : "Läuft"}</span>${w ? `${esc(w.opponent)}<br>${w.open ? "Start " + dtt(w.start_time) : "Ende " + dtt(w.end_time)}<br>${mine ? "Du bist aufgestellt" : "Du bist nicht dabei"}` : ""}</div>
         <div class="card">Raid<span class="big small">${raid.running ? "Läuft" : "Geplant"}</span>${raid.running ? "bis " : "ab "}${dtt(raid.at)}</div>
         <a class="card tile" href="#fantasy">Fantasy<span class="big small">${rank >= 0 ? "Platz " + (rank + 1) : "Noch offen"}</span>${rank >= 0 ? num(F.table[rank].points) + " Punkte" : ""}</a>
@@ -511,7 +516,7 @@ window.Fantasy = (function () {
       <h2>Abmelden</h2><form class="card row" data-form="away"><label>Von<input type="date" name="from" value="${day()}" min="${day()}" required></label><label>Bis<input type="date" name="to" value="${day()}" min="${day()}" required></label><button class="p">Ich bin nicht da</button></form>
       ${away.length ? `<p class="mut">Eingetragen: ${away.map((a) => `${date(a.from_day)} bis ${date(a.to_day)}`).join(", ")}</p>` : ""}
       <h2>Deine letzten Angriffe</h2>${battles.length ? `<div class="card scroll"><table><tr><th>Wann</th><th>Sterne</th><th>%</th></tr>${battles.slice(0, 10).map((b) => `<tr><td>${dtt(b.at)}</td><td>${num(b.stars)}</td><td>${num(b.destruction)}</td></tr>`).join("")}</table></div>` : '<p class="mut">Noch keine im Log.</p>'}
-      <p><a href="#regeln">Clanregeln lesen ›</a></p><p class="mut">Stand der Daten: ${dtt(D.last_sync)}</p><p><button data-act="logout">Auf diesem Gerät abmelden</button></p>`;
+      <p><a href="#regeln">Clanregeln lesen ›</a></p><p class="mut">Als App nutzen: in Chrome oben auf ⋮ tippen, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p><p class="mut">Stand der Daten: ${dtt(D.last_sync)}</p><p><button data-act="logout">Auf diesem Gerät abmelden</button></p>`;
   }
 
   function clan() {
@@ -657,6 +662,7 @@ window.Fantasy = (function () {
       const k = b.dataset.id, mine = chosen();
       send("member_goals", { p_goals: mine.includes(k) ? mine.filter((x) => x !== k) : [...mine, k] }, "Ziele gespeichert.");
     }
+    if (a === "signup") send("member_signup", { p_joining: b.dataset.v === "1" }, "An die Leitung gemeldet.");
     if (a === "dice") { draft = random(); render(); }
     if (a === "saveCard") send("member_bingo", { p_fields: draft }, "Karte gespeichert.");
   });

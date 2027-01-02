@@ -344,7 +344,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
       ["Ampel", [
-        "Rot, sobald eines zutrifft: 2 verpasste Kriegsangriffe in 30 Tagen, an 2 der letzten 4 Raid-Wochenenden nicht angegriffen, ein schwerer Vorfall ist offen oder der Wert liegt unter 45.",
+        "Rot, sobald eines zutrifft: 2 verpasste Kriegsangriffe in 30 Tagen, an 2 der letzten 4 Raid-Wochenenden nicht angegriffen, eine schwere Verwarnung ist offen oder der Wert liegt unter 45.",
         "Sonst gelb, sobald eines zutrifft: ein Kriegsangriff in den letzten 7 Tagen verpasst, eine offene Verwarnung oder der Wert liegt unter 75.",
         "Sonst grün.",
         "Solange der Wert vorläufig ist, färbt er die Ampel nicht. Ohne Versäumnis bleibt sie dann grau.",
@@ -1366,6 +1366,27 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
       draft = null; await load(); C.toast(v.publish === "on" ? "Freigegeben." : "Als Entwurf gespeichert.");
     } catch (e) { C.toast(e.message); }
   };
+})(window.CCC);
+
+</script>
+<script>
+/* Zeigt auf der Kriegsseite, wer sich auf der Mitgliederseite gemeldet hat. */
+(function (C) {
+  let list = null, error = "", loading = false;
+  async function load() {
+    if (loading) return;
+    loading = true; error = "";
+    try { const r = await C.api.rpc("leader_signups"); list = Array.isArray(r) ? r : []; } catch (e) { error = e.message; list = []; }
+    loading = false; C.render();
+  }
+  function card() {
+    if (!list) { setTimeout(load); return ""; }
+    const names = (yes) => list.filter((x) => x.joining === yes).map((x) => C.esc(x.name)).join(", ") || "–";
+    return `<h2>Meldungen für den nächsten Krieg</h2><div class="card">${error ? `<p class="bad">${C.esc(error)}</p>` : `<p><b>Dabei:</b> ${names(true)}</p><p><b>Diesmal nicht:</b> ${names(false)}</p>`}<p class="mut">Alle anderen haben sich nicht gemeldet. Aufstellen musst du im Spiel.</p><p><button data-act="signupReload">Aktualisieren</button></p></div>`;
+  }
+  const original = C.views.krieg.render;
+  C.views.krieg.render = function (...a) { return original.apply(this, a) + card(); };
+  C.actions.signupReload = load;
 })(window.CCC);
 
 </script>
