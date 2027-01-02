@@ -1370,27 +1370,6 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 
 </script>
 <script>
-/* Zeigt auf der Kriegsseite, wer sich auf der Mitgliederseite gemeldet hat. */
-(function (C) {
-  let list = null, error = "", loading = false;
-  async function load() {
-    if (loading) return;
-    loading = true; error = "";
-    try { const r = await C.api.rpc("leader_signups"); list = Array.isArray(r) ? r : []; } catch (e) { error = e.message; list = []; }
-    loading = false; C.render();
-  }
-  function card() {
-    if (!list) { setTimeout(load); return ""; }
-    const names = (yes) => list.filter((x) => x.joining === yes).map((x) => C.esc(x.name)).join(", ") || "–";
-    return `<h2>Meldungen für den nächsten Krieg</h2><div class="card">${error ? `<p class="bad">${C.esc(error)}</p>` : `<p><b>Dabei:</b> ${names(true)}</p><p><b>Diesmal nicht:</b> ${names(false)}</p>`}<p class="mut">Alle anderen haben sich nicht gemeldet. Aufstellen musst du im Spiel.</p><p><button data-act="signupReload">Aktualisieren</button></p></div>`;
-  }
-  const original = C.views.krieg.render;
-  C.views.krieg.render = function (...a) { return original.apply(this, a) + card(); };
-  C.actions.signupReload = load;
-})(window.CCC);
-
-</script>
-<script>
 /* Start, Navigation und Ereignisse */
 (function (C) {
   const GROUPS = [["Start", ["dashboard", "statistik"]], ["Mitglieder", ["mitglieder", "vergleich", "bewerber"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht", "rueckblick"]],

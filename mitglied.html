@@ -434,7 +434,7 @@ window.Fantasy = (function () {
   const day = (t = Date.now()) => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const date = (s) => s.split("-").reverse().join(".");
   const c = window.CONFIG, DAY = 864e5, KEY = "ccc-code";
-  let code = "", D = null, F = null, S = null, draft = null, busy = false;
+  let code = "", D = null, F = null, G = null, draft = null, busy = false;
   const store = { get: () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }, set: (v) => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch {} } };
 
   async function rpc(name, args) {
@@ -453,7 +453,7 @@ window.Fantasy = (function () {
   async function fetchAll() {
     D = await rpc("member_home");
     F = await rpc("member_fantasy_home").catch((e) => ({ error: e.message }));
-    S = await rpc("member_signup").catch(() => null); /* ohne Datenbank-Update ausblenden */
+    G = await rpc("member_goal_board").catch(() => null);
   }
   async function load() {
     if (!code) return login();
@@ -478,14 +478,13 @@ window.Fantasy = (function () {
     const end = x.getTime() + 3 * DAY;
     return now < end ? { running: true, at: end } : { running: false, at: x.getTime() + 7 * DAY };
   }
-  const signupCard = () => (S ? `<h2>Nächster Clankrieg</h2><div class="card"><p class="row"><button data-act="signup" data-v="1" aria-pressed="${S.joining === true}" class="${S.joining === true ? "p" : ""}">Bin dabei</button><button data-act="signup" data-v="0" aria-pressed="${S.joining === false}" class="${S.joining === false ? "p" : ""}">Diesmal nicht</button></p><p class="mut">Nur eine Nachricht an die Leitung. Stell zusätzlich im Spiel deine Kriegsteilnahme ein.</p></div>` : "");
   function start() {
     const d = myData(), m = d.members[0], s = score(), w = D.war, mine = w && d.war_members.find((x) => x.war_id === w.id), raid = raidTimes();
     const tasks = [];
     if (mine && !w.open && Date.parse(w.end_time) > Date.now()) { const left = (w.type === "cwl" ? 1 : 2) - mine.attacks.length; if (left > 0) tasks.push([`Noch ${left} Kriegsangriff(e) bis ${dtt(w.end_time)}`]); }
     if (w && w.open && w.type === "normal" && !D.tips.mine) tasks.push(["Kriegs-Tipp abgeben", "tipp"]);
     if (F && !F.error && !F.squad) tasks.push(["Fantasy-Kader aufstellen", "fantasy"]);
-    if (!chosen().length) tasks.push(["Wochenziele wählen (freiwillig)", "ziele"]);
+    if (G && G.mine.some((g) => !g.done)) tasks.push([`Wochenziele: ${G.mine.filter((g) => g.done).length} von ${G.mine.length} geschafft`, "ziele"]);
     if (!D.bingo) tasks.push(["Bingo-Karte für diesen Monat speichern", "bingo"]);
     if (D.quiz.some((q) => q.open && q.mine == null)) tasks.push(["Bei der Schätzfrage mitraten", "quiz"]);
     const rank = F?.table ? F.table.findIndex((x) => x.me) : -1;
@@ -494,7 +493,6 @@ window.Fantasy = (function () {
     return `<h2>Hallo ${esc(m.name)}</h2>
       <a class="card tile" href="#ich"><span class="mut">Dein Wert</span><span class="big">${s.total == null ? "–" : s.total}</span><span class="mut">${s.total == null ? "Noch zu wenig Daten." : s.provisional ? "Vorläufig. Antippen für die Erklärung." : "Von 100. Antippen für die Erklärung."}</span></a>
       <h2>Offen</h2><div class="card">${tasks.length ? `<ul>${tasks.map(([t, k]) => `<li>${k ? `<a href="#${k}">${t} ›</a>` : `<b>${t}</b>`}</li>`).join("")}</ul>` : "Nichts offen."}</div>
-      ${signupCard()}
       <div class="stats"><div class="card">Krieg<span class="big small">${!w ? "Keiner" : w.open ? "Vorbereitung" : "Läuft"}</span>${w ? `${esc(w.opponent)}<br>${w.open ? "Start " + dtt(w.start_time) : "Ende " + dtt(w.end_time)}<br>${mine ? "Du bist aufgestellt" : "Du bist nicht dabei"}` : ""}</div>
         <div class="card">Raid<span class="big small">${raid.running ? "Läuft" : "Geplant"}</span>${raid.running ? "bis " : "ab "}${dtt(raid.at)}</div>
         <a class="card tile" href="#fantasy">Fantasy<span class="big small">${rank >= 0 ? "Platz " + (rank + 1) : "Noch offen"}</span>${rank >= 0 ? num(F.table[rank].points) + " Punkte" : ""}</a>
@@ -584,42 +582,13 @@ window.Fantasy = (function () {
   }
 
   /* Fünf Hauptbereiche, Spiele mit Unterseiten */
-  /* ---------- Persönliche Ziele: freiwillig, gelten Montag bis Sonntag, ohne Folgen ---------- */
-  const monday = (back = 0) => { const x = new Date(); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7) - 7 * back); return x.getTime(); };
-  function goalList(from) {
-    const d = myData(), m = d.members[0], to = from + 7 * DAY, tag = D.me;
-    const inWeek = (s) => Date.parse(s) >= from && Date.parse(s) < to;
-    const wars = new Map(d.wars.filter((w) => w.type !== "manual").map((w) => [w.id, w]));
-    const mine = d.war_members.filter((x) => wars.has(x.war_id));
-    const week = mine.filter((x) => inWeek(wars.get(x.war_id).start_time));
-    const raids = d.raid_members.filter((x) => inWeek(x.raid_start));
-    const stars = (x) => x.attacks.reduce((s, a) => s + a.stars, 0);
-    const days = new Set(d.battles.filter((b) => b.tag === tag && inWeek(b.at)).map((b) => day(Date.parse(b.at)))).size;
-    /* Bestleistungen vor dieser Woche */
-    const bestRaid = Math.max(0, ...d.raid_members.filter((x) => Date.parse(x.raid_start) < from).map((x) => x.loot));
-    const bestWar = Math.max(0, ...mine.filter((x) => Date.parse(wars.get(x.war_id).start_time) < from).map(stars));
-    const th = m.th || 0, need = th >= 13 ? 5 : 3, give = th >= 13 ? 200 : th >= 10 ? 100 : 50;
-    const don = Score.donations(d, tag, from, Math.min(to, Date.now())).sum;
-    const card = D.bingo ? tasks(D.bingo.saved_at) : null;
-    const lines = card ? LINES.filter((l) => l.every((i) => card[D.bingo.fields[i]]?.[1])).length : 0;
-    return {
-      warall: ["Im Krieg alle Angriffe nutzen", week.length > 0 && week.every((x) => x.attacks.length >= wars.get(x.war_id).attacks_per_member), week.length ? "" : "Noch kein Krieg mit dir in dieser Woche"],
-      warstar: ["3 Sterne gegen dein Rathaus oder höher", week.some((x) => x.attacks.some((a) => a.stars === 3 && a.def_th >= x.th)), ""],
-      raid: ["Am Raid-Wochenende teilnehmen", raids.some((r) => r.attacks > 0), ""],
-      raid5: ["5 Raid-Angriffe am Wochenende", raids.some((r) => r.attacks >= 5), ""],
-      days: [`An ${need} Tagen angreifen`, days >= need, `${days} von ${need}`],
-      donate: [`${give} Truppenplätze spenden`, don >= give, `${don} von ${give}`],
-      bingo: ["Eine Bingo-Reihe schaffen", lines > 0, card ? "" : "Dafür erst eine Bingo-Karte speichern"],
-      recraid: ["Deine Raid-Bestleistung übertreffen", bestRaid > 0 && raids.some((r) => r.loot > bestRaid), bestRaid ? `Bisher ${num(bestRaid)} Gold` : "Noch keine Bestleistung gespeichert"],
-      recwar: ["Mehr Kriegssterne als je zuvor in einem Krieg", bestWar > 0 && week.some((x) => stars(x) > bestWar), bestWar ? `Bisher ${bestWar}` : "Noch keine Bestleistung gespeichert"],
-    };
-  }
-  const chosen = (back = 0) => D.goals.filter((g) => g.week === day(monday(back))).map((g) => g.goal);
+  /* ---------- Wochenziele: automatisch, berechnet in der Datenbank ---------- */
   function goals() {
-    const all = goalList(monday()), mine = chosen().filter((k) => all[k]), past = goalList(monday(1)), before = chosen(1).filter((k) => past[k]);
-    return `<h2>Meine Ziele diese Woche</h2><p class="mut">Freiwillig, höchstens drei. Nur du siehst sie, und es hat keine Folgen, wenn eines nicht klappt.</p>
-      <div class="card"><ul>${Object.entries(all).map(([k, g]) => { const on = mine.includes(k); return `<li class="pick"><span>${on && g[1] ? "✅ " : ""}<b>${g[0]}</b>${g[2] ? `<br><span class="mut">${g[2]}</span>` : ""}</span><button data-act="goal" data-id="${k}" aria-pressed="${on}" ${!on && mine.length >= 3 ? "disabled" : ""}>${on ? (g[1] ? "Geschafft" : "Gewählt") : "Wählen"}</button></li>`; }).join("")}</ul></div>
-      ${before.length ? `<h2>Letzte Woche</h2><div class="card"><ul>${before.map((k) => `<li>${past[k][1] ? "✅ " : "▫️ "}${past[k][0]}</li>`).join("")}</ul></div>` : ""}`;
+    if (!G) return '<h2>Meine Wochenziele</h2><p class="mut">Noch nicht eingerichtet.</p>';
+    const list = (x) => `<div class="card"><ul>${x.map((g) => `<li>${g.done ? "✅" : "▫️"} <b>${esc(g.title)}</b>${g.hint ? `<br><span class="mut">${esc(g.hint)}</span>` : ""}</li>`).join("")}</ul></div>`;
+    return `<h2>Meine Wochenziele</h2><p class="mut">Jeden Montag drei neue, passend zu dir. Ein verpasstes Ziel hat keine Folgen.</p>${list(G.mine)}
+      <h2>Rangliste Ziele</h2><div class="card">${G.board.length ? `<ol>${G.board.map((r) => `<li>${r.me ? `<b>${esc(r.name)}</b>` : esc(r.name)}: ${r.points}</li>`).join("")}</ol>` : "Noch hat niemand ein Ziel geschafft."}<p class="mut">Geschaffte Ziele der letzten 4 Wochen. Andere sehen nur die Anzahl.</p></div>
+      ${G.last ? `<h2>Letzte Woche</h2>${list(G.last)}` : ""}`;
   }
   const recapCard = () => (D.recap ? `<div class="card"><h3>Woche ab ${date(D.recap.week)}</h3>${D.recap.body.split("\n").filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : '<p class="mut">Noch kein Rückblick veröffentlicht.</p>');
 
@@ -658,11 +627,6 @@ window.Fantasy = (function () {
     const a = b.dataset.act;
     if (a === "reload") load();
     if (a === "logout") { store.set(""); code = ""; D = null; login(); }
-    if (a === "goal") {
-      const k = b.dataset.id, mine = chosen();
-      send("member_goals", { p_goals: mine.includes(k) ? mine.filter((x) => x !== k) : [...mine, k] }, "Ziele gespeichert.");
-    }
-    if (a === "signup") send("member_signup", { p_joining: b.dataset.v === "1" }, "An die Leitung gemeldet.");
     if (a === "dice") { draft = random(); render(); }
     if (a === "saveCard") send("member_bingo", { p_fields: draft }, "Karte gespeichert.");
   });
