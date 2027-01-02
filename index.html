@@ -1389,6 +1389,52 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 
 </script>
 <script>
+/* Erste Einschätzung neuer Mitglieder aus den öffentlichen Spielerdaten. Nur zur Orientierung:
+   wird nicht gespeichert und ändert weder Wert noch Ampel. Die Schwellen sind grobe Faustregeln. */
+(function (C) {
+  const cache = new Map(), busy = new Set(), NEW_DAYS = 30;
+  /* [Bereich, Stufe 2 = stark, 1 = mittel, 0 = wenig zu sehen, Text] */
+  function signals(r) {
+    const p = r.player, out = [];
+    const step = (v, high, mid) => (v >= high ? 2 : v >= mid ? 1 : 0);
+    if (p.warStars != null) out.push(["Kriegserfahrung", step(p.warStars, 500, 100), `${C.num(p.warStars)} Kriegssterne insgesamt`]);
+    if (p.games != null) out.push(["Clanspiele", step(p.games, 20000, 4000), `${C.num(p.games)} Punkte insgesamt`]);
+    if (p.gold != null) out.push(["Clanstadt", step(p.gold, 200000, 20000), `${C.num(p.gold)} Gold beigesteuert`]);
+    if (r.battles) {
+      const days = new Set(r.battles.filter((x) => Date.parse(x.at) > Date.now() - 7 * C.DAY).map((x) => C.day(Date.parse(x.at)))).size;
+      out.push(["Aktivität zuletzt", step(days, 4, 2), `an ${days} der letzten 7 Tage angegriffen (soweit im Kampflog)`]);
+    }
+    return out;
+  }
+  function card(m) {
+    const r = cache.get(m.tag);
+    if (!r) return `<h2>Erste Einschätzung</h2><div class="card"><p class="mut">Schaut sich an, was das Spiel auch aus der Zeit vor dem Eintritt kennt.</p><button data-act="estimate" data-tag="${C.esc(m.tag)}" ${busy.has(m.tag) ? "disabled" : ""}>${busy.has(m.tag) ? "Lädt …" : "Anzeigen"}</button></div>`;
+    const s = signals(r), strong = s.filter((x) => x[1] === 2).length, weak = s.filter((x) => x[1] === 0).length;
+    const summary = s.length < 3 ? "Zu wenig Daten für einen Eindruck." : strong >= 2 && weak === 0 ? "Wirkt erfahren und aktiv." : weak >= 3 ? "Bisher wenig zu sehen. Das kann auch an einem jungen Account liegen." : "Gemischtes Bild. Erst beobachten.";
+    return `<h2>Erste Einschätzung</h2><div class="card"><h3>${summary}</h3><ul>${s.map(([label, level, text]) => `<li>${["▫️", "🔸", "✅"][level]} <b>${label}:</b> ${text}</li>`).join("")}</ul>
+      <p>Kriegseinstellung: <b>${r.player.warPref === "in" ? "dabei" : r.player.warPref === "out" ? "nicht dabei" : "unbekannt"}</b></p>
+      <p class="mut">✅ viel, 🔸 etwas, ▫️ wenig. Grobe Faustregeln: Werte „insgesamt“ hängen stark vom Alter des Accounts ab und sagen nichts über Zuverlässigkeit. Verpasste Angriffe in früheren Clans und das Verhalten im Chat sind nicht abrufbar. Nichts wird gespeichert oder in den Wert eingerechnet.</p></div>`;
+  }
+  const original = C.views.profil.render;
+  C.views.profil.render = function (tag) {
+    const html = original.call(this, tag), m = C.member("#" + tag);
+    if (!m || !m.in_clan || Date.now() - Date.parse(m.first_seen) > NEW_DAYS * C.DAY) return html;
+    return html.replace("<h2>Zeitvergleich</h2>", () => card(m) + "<h2>Zeitvergleich</h2>");
+  };
+  C.actions.estimate = async (b) => {
+    const tag = b.dataset.tag;
+    busy.add(tag); C.render();
+    try {
+      const r = await C.api.lookup(tag);
+      if (!r?.player) throw new Error("Keine Spielerdaten erhalten.");
+      cache.set(tag, r);
+    } catch (e) { C.toast(e.message); }
+    busy.delete(tag); C.render();
+  };
+})(window.CCC);
+
+</script>
+<script>
 /* Start, Navigation und Ereignisse */
 (function (C) {
   const GROUPS = [["Start", ["dashboard", "statistik"]], ["Mitglieder", ["mitglieder", "vergleich", "bewerber"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht", "rueckblick"]],
