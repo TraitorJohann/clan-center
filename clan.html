@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#241a33">
+<title>Dead-Eye Elite</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#141019;--card:#211a2b;--line:#3a2f49;--fg:#f4eefb;--mut:#a99bbd;--gold:#f6b93b;--elixir:#d65cd6;--good:#5fd08a;--warn:#f6b93b;--bad:#ff7468;--grey:#8d86a0;--hd:"Lilita One",Impact,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 "Nunito Sans",system-ui,sans-serif}
+.wrap{max-width:1040px;margin:0 auto;padding-inline:16px}
+.note{background:var(--elixir);color:#1b0820;font-weight:800;text-align:center;padding:6px 16px}
+header{background:linear-gradient(#35264a,#241a33);border-bottom:4px solid var(--gold)}
+h1{font:400 28px var(--hd);color:var(--gold);text-shadow:0 3px 0 #000a;margin:0;padding-top:12px}
+h2{font:400 22px var(--hd);margin:26px 0 10px}
+h3{font-size:16px;margin:0 0 6px}
+nav{display:flex;flex-wrap:wrap;gap:2px;padding-top:8px}
+nav a{color:var(--fg);text-decoration:none;font-weight:800;padding:8px 10px;border-radius:8px 8px 0 0}
+nav a[aria-current]{background:var(--gold);color:#231703}
+#sub{gap:6px;margin-top:10px}
+#sub a{text-decoration:none;font-weight:800;font-size:14px;color:var(--fg);background:#3d304f;border-radius:99px;padding:5px 12px}
+#sub a[aria-current]{background:var(--gold);color:#231703}
+a{color:var(--gold)}
+main{padding-bottom:40px;min-height:70vh}
+footer{color:var(--mut);font-size:13px;padding-bottom:24px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.stats{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-top:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.big{font:400 30px var(--hd);display:block}
+.mut{color:var(--mut)}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}.grey{color:var(--grey)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:currentColor;margin-right:6px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut);min-width:0}
+label.inline{flex-direction:row;align-items:center;gap:6px}
+input,select,textarea{font:inherit;color:var(--fg);background:#171220;border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}
+input[type=number]{width:100px}
+textarea{width:100%;min-height:70px}
+button{font:800 15px "Nunito Sans",system-ui,sans-serif;cursor:pointer;border:0;border-radius:8px;padding:8px 13px;background:#3d304f;color:var(--fg)}
+button.p,button[aria-pressed=true]{background:var(--gold);color:#231703}
+:focus-visible{outline:3px solid var(--elixir);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mut);font-size:13px}
+ul{list-style:none;padding:0;margin:0}
+li{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.tag{display:inline-block;border:1px solid currentColor;border-radius:99px;padding:0 8px;font-size:13px;margin-right:6px}
+.bar{display:grid;grid-template-columns:minmax(90px,30%) 1fr 56px;gap:8px;align-items:center;margin:6px 0}
+.bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar i{display:block;height:12px;background:#171220;border-radius:6px;overflow:hidden}
+.bar b{display:block;height:100%;background:linear-gradient(90deg,var(--elixir),var(--gold))}
+.bar em{font-style:normal;text-align:right}
+svg{width:100%;height:auto;display:block}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--gold);color:#231703;font-weight:800;padding:10px 16px;border-radius:10px;width:max-content;max-width:90vw}
+.bingo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bingo .card{display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;min-height:96px;padding:6px;overflow-wrap:anywhere;hyphens:auto}
+.bingo .done{background:var(--gold);color:#231703;font-weight:800;border-color:var(--gold)}
+.bingo.pick{grid-template-columns:1fr}
+.bingo.pick select{min-height:0;width:100%}
+details{margin:6px 0}summary{cursor:pointer;color:var(--gold);font-weight:800}
+/* Mitgliederseite */
+nav.main{flex-wrap:nowrap;justify-content:space-between}
+nav.main a{flex:1;text-align:center;padding:12px 2px}
+.tile{display:block;text-decoration:none;color:var(--fg)}
+.big.small{font-size:22px;overflow-wrap:anywhere}
+.btn{flex:1;text-align:center;text-decoration:none;font-weight:800;background:var(--gold);color:#231703;border-radius:10px;padding:14px 10px}
+.fhead{background:linear-gradient(135deg,#3b1f57,#1f3b4d);border:2px solid var(--gold);border-radius:16px;padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;margin-top:20px}
+.fhead b{display:block;font:400 26px var(--hd);color:var(--gold)}
+.squad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.player{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 6px;text-align:center;font-size:13px;overflow-wrap:anywhere}
+.player b{display:block;font-size:15px}
+.player.cap{border-color:var(--gold);box-shadow:0 0 12px #f6b93b55}
+.player.empty{border-style:dashed;color:var(--mut);min-height:96px;display:flex;align-items:center;justify-content:center}
+.player button{width:100%;margin-top:6px;padding:8px 2px;font-size:13px}
+.pick{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pick button{min-width:92px;min-height:44px}
+
+progress{width:100%;height:12px;accent-color:#f5b83d}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Dead-Eye Elite</h1><p>Aktiv, aber entspannt. Jedes Rathaus willkommen.</p></div></header>
+<main class="wrap">
+  <p class="row"><a class="btn" href="https://link.clashofclans.com/de?action=OpenClanProfile&tag=2JCYPU2RY" target="_blank" rel="noopener">Clan im Spiel öffnen</a><a class="btn" href="https://www.tiktok.com/@dead.eye.elite" target="_blank" rel="noopener">Unser TikTok</a></p>
+  <p class="mut">Klappt der Knopf nicht, such im Spiel nach dem Clan-Tag <b>#2JCYPU2RY</b>.</p>
+  <div id="live"></div>
+  <h2>Unsere eigene Clan-Website</h2>
+  <div class="card"><ul>
+    <li><b>Fantasy Clan:</b> Stell dir ein Team aus Clanmitgliedern zusammen und sammle Punkte.</li>
+    <li><b>Tippspiel, Bingo und Schätzfragen</b></li>
+    <li><b>Wochenziele und Abzeichen,</b> passend zu deinem Rathaus</li>
+    <li><b>Gemeinsame Clanziele,</b> bei denen jeder Beitrag zählt</li>
+    <li><b>Wochenrückblick und Mitglied der Woche</b></li>
+  </ul><p class="mut">Den persönlichen Zugang bekommst du nach dem Beitritt. Mitmachen ist freiwillig.</p></div>
+  <h2>Was wir erwarten</h2>
+  <div class="card"><ul>
+    <li>Wenn du im Krieg aufgestellt bist, nutze deine Angriffe.</li>
+    <li>Mach beim Raid-Wochenende mit, wenn du kannst.</li>
+    <li>Bleib freundlich.</li>
+  </ul><p><a href="regeln.html">Alle Regeln ansehen ›</a></p></div>
+</main>
+<footer class="wrap">Inoffizielles Fanprojekt, nicht von Supercell unterstützt.</footer>
+<script>
+window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.supabase.co", SUPABASE_KEY: "sb_publishable_TOlRahuln70KglOpaFazvg_-OQziLO8" };
+</script>
+<script>
+(async () => {
+  const c = window.CONFIG, box = document.getElementById("live");
+  if (c.MODE !== "supabase") return;
+  try {
+    const res = await fetch(c.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/public_clan", { method: "POST", headers: { apikey: c.SUPABASE_KEY, "content-type": "application/json" }, body: "{}" });
+    if (!res.ok) return;
+    const d = await res.json(), n = (v) => Number(v || 0).toLocaleString("de-DE");
+    const tile = (label, value) => `<div class="card">${label}<span class="big">${value}</span></div>`;
+    box.innerHTML = `<h2>Gerade bei uns</h2><div class="stats">${tile("Mitglieder", n(d.members))}${d.hall ? tile("Clanstadt-Halle", n(d.hall)) : ""}${d.wars >= 3 ? tile("Kriege gewonnen", `${n(d.wins)} von ${n(d.wars)}`) : ""}</div>
+      ${d.goals ? `<h2>Clanziele diese Woche</h2><div class="card">${d.goals.map((g) => `<p>${["Truppenplätze spenden", "Tage mit Angriffen, alle zusammen", "Raid-Angriffe am Wochenende"].includes(g.title) ? g.title : ""}<br><progress max="${Number(g.need)}" value="${Math.min(Number(g.have), Number(g.need))}"></progress> <span class="mut">${n(g.have)} von ${n(g.need)}</span></p>`).join("")}</div>` : ""}`;
+  } catch { /* Die Seite funktioniert auch ohne Live-Zahlen */ }
+})();
+</script>
+</body>
+</html>

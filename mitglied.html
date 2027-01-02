@@ -81,12 +81,14 @@ nav.main a{flex:1;text-align:center;padding:12px 2px}
 .player button{width:100%;margin-top:6px;padding:8px 2px;font-size:13px}
 .pick{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .pick button{min-width:92px;min-height:44px}
+
+progress{width:100%;height:12px;accent-color:#f5b83d}
 </style>
 </head>
 <body>
 <header><div class="wrap"><h1 id="title">Clanseite</h1><nav id="nav" class="main"></nav><nav id="sub"></nav></div></header>
 <main class="wrap" id="main"><p>Lädt …</p></main>
-<footer class="wrap">Inoffizielles Fanprojekt, nicht von Supercell unterstützt. <a href="https://www.tiktok.com/@dead.eye.elite" target="_blank" rel="noopener">TikTok: @dead.eye.elite</a></footer>
+<footer class="wrap">Inoffizielles Fanprojekt, nicht von Supercell unterstützt. <a href="clan.html">Clan vorstellen</a> · <a href="https://www.tiktok.com/@dead.eye.elite" target="_blank" rel="noopener">TikTok: @dead.eye.elite</a></footer>
 <div id="toast" role="status" hidden></div>
 <script>
 window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.supabase.co", SUPABASE_KEY: "sb_publishable_TOlRahuln70KglOpaFazvg_-OQziLO8" };
@@ -334,6 +336,11 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         "Geschaffte Ziele zählen für die Rangliste und den Bonus beim Wert. Verpasste Ziele ziehen nichts ab.",
         "Der Bonus gleicht keine Versäumnisse aus: Verpasste Angriffe und Verwarnungen färben die Ampel weiterhin.",
       ]],
+      ["Clanziele und Auszeichnungen", [
+        "Jede Woche gibt es drei gemeinsame Ziele. Die Marke richtet sich nach der Vorwoche.",
+        "Mitglied der Woche wird montags ab 12 Uhr aus den Daten der Vorwoche bestimmt. Wer in den 3 Wochen davor dran war, setzt aus.",
+        "Abzeichen gibt es in vier Stufen. Sie ändern weder Wert noch Ampel.",
+      ]],
       ["Fair bleiben", [
         "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
         "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
@@ -446,7 +453,7 @@ window.Fantasy = (function () {
   const day = (t = Date.now()) => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const date = (s) => s.split("-").reverse().join(".");
   const c = window.CONFIG, DAY = 864e5, KEY = "ccc-code";
-  let code = "", D = null, F = null, G = null, draft = null, busy = false;
+  let code = "", D = null, F = null, G = null, T = null, draft = null, busy = false;
   const store = { get: () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }, set: (v) => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch {} } };
 
   async function rpc(name, args) {
@@ -466,6 +473,7 @@ window.Fantasy = (function () {
     D = await rpc("member_home");
     F = await rpc("member_fantasy_home").catch((e) => ({ error: e.message }));
     G = await rpc("member_goal_board").catch(() => null);
+    T = await rpc("member_team").catch(() => null);
     D.data.goal_points = { [D.me]: G?.counts || {} };
   }
   async function load() {
@@ -491,6 +499,15 @@ window.Fantasy = (function () {
     const end = x.getTime() + 3 * DAY;
     return now < end ? { running: true, at: end } : { running: false, at: x.getTime() + 7 * DAY };
   }
+  /* ---------- Clanziele, Mitglied der Woche, Abzeichen ---------- */
+  const teamCards = () => (!T ? "" : `<h2>Clanziele diese Woche</h2><div class="card">${T.goals.map((g) => `<p><b>${esc(g.title)}</b><br><progress max="${Number(g.need)}" value="${Math.min(g.have, g.need)}"></progress><br><span class="mut">${num(g.have)} von ${num(g.need)}${g.have >= g.need ? " ✅ geschafft" : ""} · dein Beitrag: ${num(g.mine)}</span></p>`).join("")}</div>
+    ${T.mvp ? `<h2>Mitglied der Woche</h2><div class="card"><h3>⭐ ${esc(T.mvp.name)}${T.mvp.me ? " (du)" : ""}</h3><p class="mut">Woche ab ${date(T.mvp.week)}: ${esc(T.mvp.reason)}</p></div>` : ""}`);
+  const LEVEL = ["Noch keins", "Bronze", "Silber", "Gold", "Platin"];
+  function badgeView() {
+    if (!T) return '<h2>Abzeichen</h2><p class="mut">Noch nicht eingerichtet.</p>';
+    return `<h2>Meine Abzeichen</h2><p class="mut">Gezählt wird seit Beginn der Aufzeichnung. Was du einmal erreicht hast, bleibt.</p>${T.badges.map((b) => `<div class="card" style="margin-bottom:8px"><h3>${["▫️", "🥉", "🥈", "🥇", "💎"][b.level]} ${esc(b.title)}</h3><p>${LEVEL[b.level]} · ${num(b.value)}${b.next ? ` von ${num(b.next)} bis zur nächsten Stufe<br><progress max="${Number(b.next)}" value="${Number(b.value)}"></progress>` : ", höchste Stufe"}</p></div>`).join("")}`;
+  }
+
   function start() {
     const d = myData(), m = d.members[0], s = score(), w = D.war, mine = w && d.war_members.find((x) => x.war_id === w.id), raid = raidTimes();
     const tasks = [];
@@ -511,6 +528,7 @@ window.Fantasy = (function () {
         <a class="card tile" href="#fantasy">Fantasy<span class="big small">${rank >= 0 ? "Platz " + (rank + 1) : "Noch offen"}</span>${rank >= 0 ? num(F.table[rank].points) + " Punkte" : ""}</a>
         <div class="card">Diese Woche<span class="big small">${days} Angriffstage</span>${num(m.donations)} gespendet (Saison)</div></div>
       ${D.recap ? `<a class="card tile" href="#clan" style="margin-top:12px">📰 <b>Wochenrückblick ist da</b> ›</a>` : ""}
+      ${teamCards()}
       ${news ? `<h2>Neu</h2><div class="card"><h3>${esc(news.title)}</h3><p>${esc(news.text)}</p></div>` : ""}
       <p class="row"><a class="btn" href="#ich">Abwesenheit eintragen</a><a class="btn" href="#tipp">Spiele öffnen</a><a class="btn" href="https://www.tiktok.com/@dead.eye.elite" target="_blank" rel="noopener">Unser TikTok</a></p>`;
   }
@@ -606,8 +624,8 @@ window.Fantasy = (function () {
   }
   const recapCard = () => (D.recap ? `<div class="card"><h3>Woche ab ${date(D.recap.week)}</h3>${D.recap.body.split("\n").filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join("")}</div>` : '<p class="mut">Noch kein Rückblick veröffentlicht.</p>');
 
-  const VIEWS = { ziele: goals, start, clan, fantasy: () => Fantasy.view(F), tipp, bingo, quiz, ich: me, regeln: () => Rules.html(D.settings) };
-  const MINE = [["ich", "Profil"], ["ziele", "Ziele"], ["regeln", "Regeln"]];
+  const VIEWS = { abzeichen: badgeView, ziele: goals, start, clan, fantasy: () => Fantasy.view(F), tipp, bingo, quiz, ich: me, regeln: () => Rules.html(D.settings) };
+  const MINE = [["ich", "Profil"], ["ziele", "Ziele"], ["abzeichen", "Abzeichen"], ["regeln", "Regeln"]];
   const MAIN = [["start", "Start"], ["clan", "Clan"], ["fantasy", "Fantasy"], ["tipp", "Spiele"], ["ich", "Ich"]];
   const GAMES = [["tipp", "Tippen"], ["bingo", "Bingo"], ["quiz", "Schätzen"]];
   function render() {
