@@ -244,10 +244,16 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
     /* Erst der Schnitt nach Aussagekraft, dann Richtung Startwert gedämpft, solange insgesamt wenig Daten da sind */
     const trust = all ? Math.sqrt(Math.min(1, known / all / 0.6)) : 0;
     const base = enough && known ? cfg.start + (sum / known - cfg.start) * trust : null;
+    const bonus = goalBonus(data, member.tag, now);
     return { parts, base, coverage: all ? known / all : 0, provisional: base != null && known / all < 0.5, war: w, raid: r, games: g, chat: c, donations: d,
-      total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + (member.adjust || 0)))) };
+      total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + bonus + (member.adjust || 0)))), bonus };
   }
 
+  /* Bonus für Wochenziele: +0,5 je geschafftem Ziel der letzten 4 Wochen, höchstens +5. Nur nach oben. */
+  function goalBonus(data, tag, t) {
+    const weeks = data.goal_points?.[tag] || {}, to = local(t), from = local(t - 28 * DAY);
+    return Math.min(5, 0.5 * Object.entries(weeks).reduce((s, [w, n]) => (w > from && w <= to ? s + Number(n) : s), 0));
+  }
   const openWarnings = (data, tag, t) => data.entries.filter((e) => e.tag === tag && e.kind === "verwarnung" && e.status === "offen" && !e.void_reason && e.day <= local(t));
 
   /* Ampel ohne Trägheit, für einen Zeitpunkt. 0 grün, 1 gelb, 2 rot, -1 grau */
@@ -306,22 +312,28 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         `Angriffstage ${pct("angriffe")}: an wie vielen der letzten 7 Tage du angegriffen hast, ab ${c.activeDays} Tagen volle Wertung.`,
         `Alle starten bei ${c.start}. Je mehr Daten es gibt, desto stärker zählt deine Leistung. Bis dahin ist der Wert vorläufig.`,
         "Spendet im ganzen Clan niemand, werden Spenden nicht gewertet.",
+        "Bonus: +0,5 für jedes geschaffte Wochenziel der letzten 4 Wochen, höchstens +5.",
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
       ["Ampel", [
-        "Rot, sobald eines zutrifft: 2 verpasste Kriegsangriffe in 30 Tagen, an 2 der letzten 4 Raid-Wochenenden nicht angegriffen, ein schwerer Vorfall ist offen oder der Wert liegt unter 45.",
+        "Rot, sobald eines zutrifft: 2 verpasste Kriegsangriffe in 30 Tagen, an 2 der letzten 4 Raid-Wochenenden nicht angegriffen, eine schwere Verwarnung ist offen oder der Wert liegt unter 45.",
         "Sonst gelb, sobald eines zutrifft: ein Kriegsangriff in den letzten 7 Tagen verpasst, eine offene Verwarnung oder der Wert liegt unter 75.",
         "Sonst grün.",
         "Solange der Wert vorläufig ist, färbt er die Ampel nicht. Ohne Versäumnis bleibt sie dann grau.",
         "Immer grau: neue Mitglieder in der Schonfrist, Abgemeldete und wenn noch zu wenig Daten da sind.",
         "Eine schlechtere Farbe gilt sofort, eine bessere erst nach 7 Tagen am Stück.",
       ]],
+      ["Wochenziele", [
+        "Jeden Montag bekommt jedes Mitglied drei Ziele, passend zum Rathaus und zur letzten Zeit.",
+        "Geschaffte Ziele zählen für die Rangliste und den Bonus beim Wert. Verpasste Ziele ziehen nichts ab.",
+        "Der Bonus gleicht keine Versäumnisse aus: Verpasste Angriffe und Verwarnungen färben die Ampel weiterhin.",
+      ]],
       ["Fair bleiben", [
         "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
         "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
         "Urlaub oder keine Zeit? Vorher abmelden, dann gibt es keinen Nachteil.",
         "Niemand wird automatisch gekickt oder befördert. Das entscheidet immer die Leitung.",
-        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen und Vorfälle. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
+        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen, Vorfälle und deine Eingaben bei Fantasy und Spielen. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
       ]],
     ];
   }

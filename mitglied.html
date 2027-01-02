@@ -250,10 +250,16 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
     /* Erst der Schnitt nach Aussagekraft, dann Richtung Startwert gedämpft, solange insgesamt wenig Daten da sind */
     const trust = all ? Math.sqrt(Math.min(1, known / all / 0.6)) : 0;
     const base = enough && known ? cfg.start + (sum / known - cfg.start) * trust : null;
+    const bonus = goalBonus(data, member.tag, now);
     return { parts, base, coverage: all ? known / all : 0, provisional: base != null && known / all < 0.5, war: w, raid: r, games: g, chat: c, donations: d,
-      total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + (member.adjust || 0)))) };
+      total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + bonus + (member.adjust || 0)))), bonus };
   }
 
+  /* Bonus für Wochenziele: +0,5 je geschafftem Ziel der letzten 4 Wochen, höchstens +5. Nur nach oben. */
+  function goalBonus(data, tag, t) {
+    const weeks = data.goal_points?.[tag] || {}, to = local(t), from = local(t - 28 * DAY);
+    return Math.min(5, 0.5 * Object.entries(weeks).reduce((s, [w, n]) => (w > from && w <= to ? s + Number(n) : s), 0));
+  }
   const openWarnings = (data, tag, t) => data.entries.filter((e) => e.tag === tag && e.kind === "verwarnung" && e.status === "offen" && !e.void_reason && e.day <= local(t));
 
   /* Ampel ohne Trägheit, für einen Zeitpunkt. 0 grün, 1 gelb, 2 rot, -1 grau */
@@ -312,6 +318,7 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         `Angriffstage ${pct("angriffe")}: an wie vielen der letzten 7 Tage du angegriffen hast, ab ${c.activeDays} Tagen volle Wertung.`,
         `Alle starten bei ${c.start}. Je mehr Daten es gibt, desto stärker zählt deine Leistung. Bis dahin ist der Wert vorläufig.`,
         "Spendet im ganzen Clan niemand, werden Spenden nicht gewertet.",
+        "Bonus: +0,5 für jedes geschaffte Wochenziel der letzten 4 Wochen, höchstens +5.",
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
       ["Ampel", [
@@ -322,12 +329,17 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         "Immer grau: neue Mitglieder in der Schonfrist, Abgemeldete und wenn noch zu wenig Daten da sind.",
         "Eine schlechtere Farbe gilt sofort, eine bessere erst nach 7 Tagen am Stück.",
       ]],
+      ["Wochenziele", [
+        "Jeden Montag bekommt jedes Mitglied drei Ziele, passend zum Rathaus und zur letzten Zeit.",
+        "Geschaffte Ziele zählen für die Rangliste und den Bonus beim Wert. Verpasste Ziele ziehen nichts ab.",
+        "Der Bonus gleicht keine Versäumnisse aus: Verpasste Angriffe und Verwarnungen färben die Ampel weiterhin.",
+      ]],
       ["Fair bleiben", [
         "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
         "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
         "Urlaub oder keine Zeit? Vorher abmelden, dann gibt es keinen Nachteil.",
         "Niemand wird automatisch gekickt oder befördert. Das entscheidet immer die Leitung.",
-        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen und Vorfälle. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
+        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen, Vorfälle und deine Eingaben bei Fantasy und Spielen. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
       ]],
     ];
   }
@@ -454,6 +466,7 @@ window.Fantasy = (function () {
     D = await rpc("member_home");
     F = await rpc("member_fantasy_home").catch((e) => ({ error: e.message }));
     G = await rpc("member_goal_board").catch(() => null);
+    D.data.goal_points = { [D.me]: G?.counts || {} };
   }
   async function load() {
     if (!code) return login();
@@ -509,6 +522,7 @@ window.Fantasy = (function () {
     return `<h2>Ich</h2>
       <div class="card"><span class="mut">Dein Wert (0 bis 100)</span><span class="big">${s.total == null ? "–" : s.total}</span>${s.total == null ? '<span class="mut">Noch zu wenig Daten.</span>' : s.provisional ? '<span class="mut">Vorläufig. Je mehr Daten, desto genauer.</span>' : ""}</div>
       <div class="card scroll" style="margin-top:10px"><table><tr><th>Bereich</th><th>Punkte</th></tr>${Object.entries(s.parts).filter(([k]) => cfg.weights[k] > 0).map(([k, p]) => `<tr><td style="white-space:normal">${NAMES[k]} (${cfg.weights[k]} %)<br><span class="mut">${esc(p.text)}</span></td><td>${p.value == null ? "–" : Math.round(p.value)}</td></tr>`).join("")}</table></div>
+      ${s.bonus && s.total != null ? `<p class="mut">Darin enthalten: Bonus für Wochenziele +${num(s.bonus)}.</p>` : ""}
       ${m.adjust ? `<p class="mut">Darin enthalten: Korrektur der Leitung ${m.adjust > 0 ? "+" : ""}${m.adjust}. Frag nach, wenn du den Grund wissen willst.</p>` : ""}
       <div class="stats"><div class="card">Gespendet (Saison)<span class="big">${num(m.donations)}</span></div><div class="card">Erhalten<span class="big">${num(m.received)}</span></div></div>
       <h2>Abmelden</h2><form class="card row" data-form="away"><label>Von<input type="date" name="from" value="${day()}" min="${day()}" required></label><label>Bis<input type="date" name="to" value="${day()}" min="${day()}" required></label><button class="p">Ich bin nicht da</button></form>

@@ -279,10 +279,16 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     /* Erst der Schnitt nach Aussagekraft, dann Richtung Startwert gedämpft, solange insgesamt wenig Daten da sind */
     const trust = all ? Math.sqrt(Math.min(1, known / all / 0.6)) : 0;
     const base = enough && known ? cfg.start + (sum / known - cfg.start) * trust : null;
+    const bonus = goalBonus(data, member.tag, now);
     return { parts, base, coverage: all ? known / all : 0, provisional: base != null && known / all < 0.5, war: w, raid: r, games: g, chat: c, donations: d,
-      total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + (member.adjust || 0)))) };
+      total: base == null ? null : Math.round(Math.max(0, Math.min(100, base + bonus + (member.adjust || 0)))), bonus };
   }
 
+  /* Bonus für Wochenziele: +0,5 je geschafftem Ziel der letzten 4 Wochen, höchstens +5. Nur nach oben. */
+  function goalBonus(data, tag, t) {
+    const weeks = data.goal_points?.[tag] || {}, to = local(t), from = local(t - 28 * DAY);
+    return Math.min(5, 0.5 * Object.entries(weeks).reduce((s, [w, n]) => (w > from && w <= to ? s + Number(n) : s), 0));
+  }
   const openWarnings = (data, tag, t) => data.entries.filter((e) => e.tag === tag && e.kind === "verwarnung" && e.status === "offen" && !e.void_reason && e.day <= local(t));
 
   /* Ampel ohne Trägheit, für einen Zeitpunkt. 0 grün, 1 gelb, 2 rot, -1 grau */
@@ -341,6 +347,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         `Angriffstage ${pct("angriffe")}: an wie vielen der letzten 7 Tage du angegriffen hast, ab ${c.activeDays} Tagen volle Wertung.`,
         `Alle starten bei ${c.start}. Je mehr Daten es gibt, desto stärker zählt deine Leistung. Bis dahin ist der Wert vorläufig.`,
         "Spendet im ganzen Clan niemand, werden Spenden nicht gewertet.",
+        "Bonus: +0,5 für jedes geschaffte Wochenziel der letzten 4 Wochen, höchstens +5.",
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
       ["Ampel", [
@@ -351,12 +358,17 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         "Immer grau: neue Mitglieder in der Schonfrist, Abgemeldete und wenn noch zu wenig Daten da sind.",
         "Eine schlechtere Farbe gilt sofort, eine bessere erst nach 7 Tagen am Stück.",
       ]],
+      ["Wochenziele", [
+        "Jeden Montag bekommt jedes Mitglied drei Ziele, passend zum Rathaus und zur letzten Zeit.",
+        "Geschaffte Ziele zählen für die Rangliste und den Bonus beim Wert. Verpasste Ziele ziehen nichts ab.",
+        "Der Bonus gleicht keine Versäumnisse aus: Verpasste Angriffe und Verwarnungen färben die Ampel weiterhin.",
+      ]],
       ["Fair bleiben", [
         "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
         "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
         "Urlaub oder keine Zeit? Vorher abmelden, dann gibt es keinen Nachteil.",
         "Niemand wird automatisch gekickt oder befördert. Das entscheidet immer die Leitung.",
-        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen und Vorfälle. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
+        "Gespeichert werden Spieldaten (auch gespendetes Hauptstadtgold), Chat-Beteiligung, Abmeldungen, Vorfälle und deine Eingaben bei Fantasy und Spielen. Deinen Eintrag erklärt dir die Leitung auf Nachfrage.",
       ]],
     ];
   }
@@ -490,7 +502,8 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         const capital = await all("capital", "tag,day").catch(() => []);
         const chat_log = await all("chat_log", "tag,day,category").catch(() => []);
         const info = await all("clan_info", "id").catch(() => []);
-        return { ...data, capital, chat_log, clan_info: info[0]?.data || null, battles, settings: data.settings[0], snapshots: results[names.length], events: results[names.length + 1], audit: results[names.length + 2] };
+        const goal_points = (await sb.rpc("leader_goal_points")).data || {}; /* ohne Datenbank-Update: kein Bonus */
+        return { ...data, goal_points, capital, chat_log, clan_info: info[0]?.data || null, battles, settings: data.settings[0], snapshots: results[names.length], events: results[names.length + 1], audit: results[names.length + 2] };
       },
       /* Alle Tabellen vollständig, ohne die Grenzen der normalen Anzeige */
       async backup() {
@@ -658,7 +671,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
     <h2>Live aus der API</h2><div class="stats"><div class="card">Rathaus<span class="big">${C.num(m.th)}</span></div><div class="card">Trophäen<span class="big">${C.num(m.trophies)}</span>${C.esc(m.league)}</div><div class="card">Gespendet / erhalten<span class="big">${C.num(m.donations)} / ${C.num(m.received)}</span>laufende Saison</div><div class="card">${C.ROLE[m.role] || C.esc(m.role)}<span class="big">#${C.num(m.clan_rank)}</span>Kriegsstatus: ${m.war_pref === "in" ? "An" : m.war_pref === "out" ? "Aus" : "?"}</div></div>
     <div class="grid" style="margin-top:12px">${chart("Aktivitätswert", trend)}${chart("Spendenzähler", snaps.map((x) => [x.at, x.donations]))}${chart("Trophäen", snaps.map((x) => [x.at, x.trophies]))}</div>
     <h2>So entsteht der Wert</h2><div class="card">${Object.entries(s.parts).map(([k, p]) => `<h3>${NAMES[k]} (${cfg.weights[k]} %): ${p.value == null ? "nicht gewertet" : Math.round(p.value) + ` <span class="mut">(Datenbasis ${Math.round(p.conf * 100)} %)</span>`}</h3><p class="mut">${C.esc(p.text)}</p>`).join("")}
-      <p class="mut">Mit wenig Daten liegt der Wert nahe 50. Je mehr Daten, desto stärker zählt die Leistung.</p><p>Wert vor Korrektur: <b>${s.base == null ? "–" : Math.round(s.base)}</b>, Korrektur ${m.adjust > 0 ? "+" : ""}${m.adjust} ${C.esc(m.adjust_reason)} = <b>${C.scoreHtml(s)}</b></p></div>
+      <p class="mut">Mit wenig Daten liegt der Wert nahe 50. Je mehr Daten, desto stärker zählt die Leistung.</p><p>Bonus für Wochenziele: +${C.num(s.bonus)}</p><p>Wert vor Bonus und Korrektur: <b>${s.base == null ? "–" : Math.round(s.base)}</b>, Korrektur ${m.adjust > 0 ? "+" : ""}${m.adjust} ${C.esc(m.adjust_reason)} = <b>${C.scoreHtml(s)}</b></p></div>
     <h2>Deine Eingaben</h2><div class="grid">
       <form class="card" data-form="member" data-tag="${C.esc(m.tag)}"><div class="row"><label>Status<select name="status">${C.options(STATUS.map((x) => [x, x]), m.status)}</select></label><label>Korrektur<input type="number" name="adjust" min="-100" max="100" value="${m.adjust}"></label></div>
         <label>Begründung (bei Korrektur Pflicht)<input name="adjust_reason" value="${C.esc(m.adjust_reason)}"></label><label class="inline" style="margin:10px 0"><input type="checkbox" name="watchlist" ${m.watchlist ? "checked" : ""}>Beobachtungsliste</label><button class="p">Speichern</button></form>
@@ -1071,14 +1084,13 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
   C.views.verwaltung = { title: "Verwaltung", render() {
     const st = C.data.settings, cfg = Score.config(st.data), w = cfg.weights;
     const n = (name, label, v) => `<label>${label}<input type="number" min="0" name="${name}" value="${v}" required></label>`;
-    return `<h2>Clan-News</h2><p class="mut">Nur für dich sichtbar. Zum Teilen kopieren.</p>
+    return `<h2>Clan-News</h2><p class="mut">Alle Mitglieder sehen die News auf ihrer Seite. Keine privaten Notizen hier eintragen.</p>
       <form class="card" data-form="news"><label>Titel<input name="title" required></label><label>Text<textarea name="text"></textarea></label><button class="p">Speichern</button></form>
       <ul class="card" style="margin-top:12px">${[...C.data.news].sort((a, b) => b.id - a.id).map((x) => `<li><b>${C.esc(x.title)}</b> <span class="mut">${C.dt(x.day)}</span><br>${C.esc(x.text)}<div class="row"><button data-act="copyNews" data-id="${x.id}">Kopieren</button><button data-act="del" data-table="news" data-id="${x.id}">${C.armed === "news" + x.id ? "Wirklich?" : "Löschen"}</button></div></li>`).join("") || "<li>Noch keine.</li>"}</ul>
       <h2>Clan verbinden</h2><form class="card row" data-form="tag"><label>Clantag<input name="tag" value="${C.esc(st.clan_tag)}" required></label><button class="p">Speichern</button></form>
       <h2>Bewertung</h2><form class="card" data-form="config"><div class="row">${n("krieg", "Krieg %", w.krieg)}${n("raid", "Raids %", w.raid)}${n("spenden", "Spenden %", w.spenden)}${n("chat", "Chat %", w.chat)}${n("spiele", "Clanspiele %", w.spiele)}${n("angriffe", "Angriffstage %", w.angriffe)}${n("activeDays", "Tage/Woche = 100", cfg.activeDays)}${n("donationCap", "Spenden/7 Tage = 100", cfg.donationCap)}${n("gamesTarget", "Clanspiele-Punkte = 100", cfg.gamesTarget)}</div><p><button class="p">Speichern</button></p></form>
-      <h2>Spieler-Token prüfen</h2><p class="mut">Vorbereitung für den Mitglieder-Login. Der Spieler findet den Token im Spiel unter Einstellungen → Weitere Einstellungen. Nur mit echten Daten.</p>
+      <h2>Spieler-Token prüfen</h2><p class="mut">Prüft, ob jemand wirklich dieser Spieler ist. Er findet den Token im Spiel unter Einstellungen → Weitere Einstellungen. Nur mit echten Daten.</p>
       <form class="card row" data-form="verify"><label>Spielertag<input name="tag" required></label><label>API-Token des Spielers<input name="token" required autocomplete="off"></label><button>Prüfen</button></form>
-      <p class="mut">Abzeichen, Monats-Challenges und Abstimmungen: später.</p>
       <p><button data-act="logout">Abmelden</button></p>`;
   } };
   C.forms.news = (v) => C.save(C.api.insert("news", { title: v.title, text: v.text, day: C.day() }), "Gespeichert.");
