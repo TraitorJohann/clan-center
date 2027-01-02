@@ -57,7 +57,7 @@ svg{width:100%;height:auto;display:block}
 .bingo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .bingo .card{display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;min-height:96px;padding:6px;overflow-wrap:anywhere;hyphens:auto}
 .bingo .done{background:var(--gold);color:#231703;font-weight:800;border-color:var(--gold)}
-.bingo.pick{grid-template-columns:1fr}
+.bingo.pick{display:grid;grid-template-columns:minmax(0,1fr)}
 .bingo.pick select{min-height:0;width:100%}
 details{margin:6px 0}summary{cursor:pointer;color:var(--gold);font-weight:800}
 /* Mitgliederseite */
@@ -334,6 +334,10 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         "Jede Woche gibt es drei gemeinsame Ziele. Die Marke richtet sich nach der Vorwoche.",
         "Mitglied der Woche wird montags ab 12 Uhr aus den Daten der Vorwoche bestimmt. Wer in den 3 Wochen davor dran war, setzt aus.",
         "Abzeichen gibt es in vier Stufen. Sie ändern weder Wert noch Ampel.",
+      ]],
+      ["Bingo", [
+        "Jeden Monat eine Karte mit je drei leichten, mittleren und schweren Feldern.",
+        "Punkte je Feld: 1, 2 oder 3. Jede volle Reihe gibt 3 dazu. Das Bingo ändert weder Wert noch Ampel.",
       ]],
       ["Fair bleiben", [
         "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",

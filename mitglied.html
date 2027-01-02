@@ -62,7 +62,7 @@ svg{width:100%;height:auto;display:block}
 .bingo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .bingo .card{display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;min-height:96px;padding:6px;overflow-wrap:anywhere;hyphens:auto}
 .bingo .done{background:var(--gold);color:#231703;font-weight:800;border-color:var(--gold)}
-.bingo.pick{grid-template-columns:1fr}
+.bingo.pick{display:grid;grid-template-columns:minmax(0,1fr)}
 .bingo.pick select{min-height:0;width:100%}
 details{margin:6px 0}summary{cursor:pointer;color:var(--gold);font-weight:800}
 /* Mitgliederseite */
@@ -341,6 +341,10 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         "Mitglied der Woche wird montags ab 12 Uhr aus den Daten der Vorwoche bestimmt. Wer in den 3 Wochen davor dran war, setzt aus.",
         "Abzeichen gibt es in vier Stufen. Sie ändern weder Wert noch Ampel.",
       ]],
+      ["Bingo", [
+        "Jeden Monat eine Karte mit je drei leichten, mittleren und schweren Feldern.",
+        "Punkte je Feld: 1, 2 oder 3. Jede volle Reihe gibt 3 dazu. Das Bingo ändert weder Wert noch Ampel.",
+      ]],
       ["Fair bleiben", [
         "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
         "Neue Mitglieder haben 5 Tage Schonfrist für Spenden, Chat und Clanspiele.",
@@ -453,7 +457,7 @@ window.Fantasy = (function () {
   const day = (t = Date.now()) => { const x = new Date(t); return new Date(x - x.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
   const date = (s) => s.split("-").reverse().join(".");
   const c = window.CONFIG, DAY = 864e5, KEY = "ccc-code";
-  let code = "", D = null, F = null, G = null, T = null, draft = null, busy = false;
+  let code = "", D = null, F = null, G = null, T = null, B = null, draft = null, busy = false;
   const store = { get: () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }, set: (v) => { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch {} } };
 
   async function rpc(name, args) {
@@ -474,6 +478,7 @@ window.Fantasy = (function () {
     F = await rpc("member_fantasy_home").catch((e) => ({ error: e.message }));
     G = await rpc("member_goal_board").catch(() => null);
     T = await rpc("member_team").catch(() => null);
+    B = await rpc("member_bingo_board").catch(() => null);
     D.data.goal_points = { [D.me]: G?.counts || {} };
   }
   async function load() {
@@ -573,40 +578,22 @@ window.Fantasy = (function () {
       <p class="mut">Richtiger Ausgang 3, Sterne genau 5 (um eins daneben 2), je richtig genanntem Spieler 1 Punkt.</p>`;
   }
 
-  /* Bingo: Es zählt nur, was nach dem Speichern der Karte passiert. */
-  function tasks(since) {
-    const d = myData(), tag = D.me, from = since ? Date.parse(since) : Infinity;
-    const wars = new Map(d.wars.filter((w) => w.type !== "manual" && Date.parse(w.start_time) > from).map((w) => [w.id, w]));
-    const mine = d.war_members.filter((x) => wars.has(x.war_id));
-    const att = mine.flatMap((x) => x.attacks.map((a) => ({ ...a, th: x.th })));
-    const raids = d.raid_members.filter((x) => Date.parse(x.raid_start) > from);
-    const b = d.battles.filter((x) => x.tag === tag && Date.parse(x.at) > from);
-    const days = new Set(b.map((x) => day(Date.parse(x.at)))).size;
-    const don = since ? Score.donations(d, tag, from, Date.now()).sum : 0;
-    const sum = (l, f) => l.reduce((s, x) => s + f(x), 0);
-    return {
-      a3: ["3 Sterne in einem Angriff", b.some((x) => x.stars === 3)], a3x5: ["5-mal 3 Sterne", b.filter((x) => x.stars === 3).length >= 5],
-      a100: ["100 % Zerstörung", b.some((x) => x.destruction === 100)], ang10: ["10 Angriffe", b.length >= 10], ang25: ["25 Angriffe", b.length >= 25],
-      tage3: ["An 3 Tagen angreifen", days >= 3], tage5: ["An 5 Tagen angreifen", days >= 5], tage10: ["An 10 Tagen angreifen", days >= 10],
-      krieg3: ["3 Sterne im Krieg", att.some((a) => a.stars === 3)], hoch: ["3 Sterne gegen höheres Rathaus", att.some((a) => a.stars === 3 && a.def_th > a.th)],
-      beide: ["Beide Kriegsangriffe nutzen", mine.some((x) => x.attacks.length === wars.get(x.war_id).attacks_per_member)],
-      sechs: ["6 Sterne in einem Krieg", mine.some((x) => sum(x.attacks, (a) => a.stars) >= 6)],
-      raid5: ["5 Raid-Angriffe an einem Wochenende", raids.some((r) => r.attacks >= 5)], raid6: ["6 Raid-Angriffe an einem Wochenende", raids.some((r) => r.attacks >= 6)],
-      beute: ["15.000 Raid-Beute", sum(raids, (r) => r.loot) >= 15000], s100: ["100 Truppenplätze spenden", don >= 100], s500: ["500 Truppenplätze spenden", don >= 500],
-    };
-  }
-  const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
-  const random = () => Object.keys(tasks()).map((k) => [Math.random(), k]).sort((a, b) => a[0] - b[0]).slice(0, 9).map((x) => x[1]);
+  /* Bingo: drei Stufen. Was geschafft ist, rechnet die Datenbank; es zählt nur, was nach dem Speichern passiert. */
+  const STUFE = { 1: "leicht", 2: "mittel", 3: "schwer" };
+  const mix = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const random = () => mix([1, 2, 3].flatMap((l) => mix(B.tasks.filter((t) => t.level === l)).slice(0, 3).map((t) => t.key)));
   function bingo() {
+    if (!B) return '<h2>Dein Bingo</h2><p class="mut">Noch nicht eingerichtet.</p>';
+    const all = Object.fromEntries(B.tasks.map((t) => [t.key, t]));
+    const board = `<h2>Rangliste diesen Monat</h2><div class="card">${B.board.length ? `<ol>${B.board.map((r) => `<li>${r.me ? `<b>${esc(r.name)}</b>` : esc(r.name)}: ${r.points} Punkte <span class="mut">(${r.fields}/9, ${r.lines} Reihe(n))</span></li>`).join("")}</ol>` : "Noch hat niemand eine Karte gespeichert."}<p class="mut">Leichte Felder 1 Punkt, mittlere 2, schwere 3. Jede volle Reihe gibt 3 dazu.</p></div>`;
     if (D.bingo) {
-      const all = tasks(D.bingo.saved_at), f = D.bingo.fields.filter((k) => all[k]);
-      const lines = LINES.filter((l) => l.every((i) => all[f[i]]?.[1])).length;
-      return `<h2>Dein Bingo</h2><p><b>${f.filter((k) => all[k][1]).length} von 9 Feldern, ${lines} Reihe(n)</b></p><div class="bingo">${f.map((k) => `<div class="card${all[k][1] ? " done" : ""}">${all[k][1] ? "✓ " : ""}${all[k][0]}</div>`).join("")}</div><p class="mut">Gilt bis Monatsende. Es zählt, was seit dem ${dtt(D.bingo.saved_at)} passiert ist, bei Krieg und Raid nur, was danach beginnt. Haken kommen mit der nächsten Datenabfrage.</p>`;
+      const f = D.bingo.fields.filter((k) => all[k]), me = B.board.find((r) => r.me);
+      return `<h2>Dein Bingo</h2><p><b>${me ? me.points : 0} Punkte</b> · ${me ? me.fields : 0} von 9 Feldern</p><div class="bingo">${f.map((k) => `<div class="card${all[k].done ? " done" : ""}">${all[k].done ? "✓ " : ""}${esc(all[k].title)}<br><small>${STUFE[all[k].level]}</small></div>`).join("")}</div><p class="mut">Gilt bis Monatsende. Es zählt nur, was nach dem Speichern passiert.</p>${board}`;
     }
-    const all = tasks(); draft ||= random();
-    return `<h2>Dein Bingo</h2><p class="mut">Würfle oder wähle deine neun Felder. Nach dem Speichern steht die Karte für diesen Monat fest.</p>
-      <div class="bingo pick">${draft.map((k, i) => `<select data-change="field" data-i="${i}" aria-label="Feld ${i + 1}">${Object.entries(all).filter(([x]) => x === k || !draft.includes(x)).map(([x, t]) => `<option value="${x}" ${x === k ? "selected" : ""}>${t[0]}</option>`).join("")}</select>`).join("")}</div>
-      <p class="row"><button data-act="dice">🎲 Neu würfeln</button><button class="p" data-act="saveCard">Karte speichern</button></p>`;
+    draft ||= random();
+    return `<h2>Dein Bingo</h2><p class="mut">Je drei leichte, mittlere und schwere Felder. Gefällt dir eines nicht, such dir ein anderes derselben Stufe aus. Nach dem Speichern steht die Karte für diesen Monat fest.</p>
+      <div class="bingo pick">${draft.map((k, i) => `<label>Feld ${i + 1} (${STUFE[all[k].level]})<select data-change="field" data-i="${i}">${B.tasks.filter((t) => t.level === all[k].level && (t.key === k || !draft.includes(t.key))).map((t) => `<option value="${esc(t.key)}" ${t.key === k ? "selected" : ""}>${esc(t.title)}</option>`).join("")}</select></label>`).join("")}</div>
+      <p class="row"><button data-act="dice">🎲 Ganze Karte neu</button><button class="p" data-act="saveCard">Karte speichern</button></p>${board}`;
   }
 
   function quiz() {
