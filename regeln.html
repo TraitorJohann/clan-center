@@ -60,6 +60,22 @@ svg{width:100%;height:auto;display:block}
 .bingo.pick{grid-template-columns:1fr}
 .bingo.pick select{min-height:0;width:100%}
 details{margin:6px 0}summary{cursor:pointer;color:var(--gold);font-weight:800}
+/* Mitgliederseite */
+nav.main{flex-wrap:nowrap;justify-content:space-between}
+nav.main a{flex:1;text-align:center;padding:12px 2px}
+.tile{display:block;text-decoration:none;color:var(--fg)}
+.big.small{font-size:22px;overflow-wrap:anywhere}
+.btn{flex:1;text-align:center;text-decoration:none;font-weight:800;background:var(--gold);color:#231703;border-radius:10px;padding:14px 10px}
+.fhead{background:linear-gradient(135deg,#3b1f57,#1f3b4d);border:2px solid var(--gold);border-radius:16px;padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;margin-top:20px}
+.fhead b{display:block;font:400 26px var(--hd);color:var(--gold)}
+.squad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.player{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 6px;text-align:center;font-size:13px;overflow-wrap:anywhere}
+.player b{display:block;font-size:15px}
+.player.cap{border-color:var(--gold);box-shadow:0 0 12px #f6b93b55}
+.player.empty{border-style:dashed;color:var(--mut);min-height:96px;display:flex;align-items:center;justify-content:center}
+.player button{width:100%;margin-top:6px;padding:8px 2px;font-size:13px}
+.pick{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pick button{min-width:92px;min-height:44px}
 </style>
 </head>
 <body>
@@ -293,11 +309,12 @@ window.CONFIG = { MODE: "supabase", SUPABASE_URL: "https://gzrcznycxsrmeigqzodn.
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
       ["Ampel", [
-        "Grün: alles in Ordnung.",
-        "Gelb: Wert unter 75, ein Kriegsangriff in den letzten 7 Tagen verpasst oder eine offene Verwarnung.",
-        "Rot: Wert unter 45, 2 verpasste Kriegsangriffe in 30 Tagen, 2 Raid-Wochenenden ohne Angriff oder ein schwerer Vorfall.",
-        "Grau: neu, abgemeldet oder Wert noch vorläufig.",
-        "Schlechter gilt sofort, besser erst nach 7 Tagen.",
+        "Rot, sobald eines zutrifft: 2 verpasste Kriegsangriffe in 30 Tagen, an 2 der letzten 4 Raid-Wochenenden nicht angegriffen, ein schwerer Vorfall ist offen oder der Wert liegt unter 45.",
+        "Sonst gelb, sobald eines zutrifft: ein Kriegsangriff in den letzten 7 Tagen verpasst, eine offene Verwarnung oder der Wert liegt unter 75.",
+        "Sonst grün.",
+        "Solange der Wert vorläufig ist, färbt er die Ampel nicht. Ohne Versäumnis bleibt sie dann grau.",
+        "Immer grau: neue Mitglieder in der Schonfrist, Abgemeldete und wenn noch zu wenig Daten da sind.",
+        "Eine schlechtere Farbe gilt sofort, eine bessere erst nach 7 Tagen am Stück.",
       ]],
       ["Fair bleiben", [
         "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",

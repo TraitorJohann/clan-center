@@ -60,6 +60,22 @@ svg{width:100%;height:auto;display:block}
 .bingo.pick{grid-template-columns:1fr}
 .bingo.pick select{min-height:0;width:100%}
 details{margin:6px 0}summary{cursor:pointer;color:var(--gold);font-weight:800}
+/* Mitgliederseite */
+nav.main{flex-wrap:nowrap;justify-content:space-between}
+nav.main a{flex:1;text-align:center;padding:12px 2px}
+.tile{display:block;text-decoration:none;color:var(--fg)}
+.big.small{font-size:22px;overflow-wrap:anywhere}
+.btn{flex:1;text-align:center;text-decoration:none;font-weight:800;background:var(--gold);color:#231703;border-radius:10px;padding:14px 10px}
+.fhead{background:linear-gradient(135deg,#3b1f57,#1f3b4d);border:2px solid var(--gold);border-radius:16px;padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;margin-top:20px}
+.fhead b{display:block;font:400 26px var(--hd);color:var(--gold)}
+.squad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.player{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 6px;text-align:center;font-size:13px;overflow-wrap:anywhere}
+.player b{display:block;font-size:15px}
+.player.cap{border-color:var(--gold);box-shadow:0 0 12px #f6b93b55}
+.player.empty{border-style:dashed;color:var(--mut);min-height:96px;display:flex;align-items:center;justify-content:center}
+.player button{width:100%;margin-top:6px;padding:8px 2px;font-size:13px}
+.pick{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pick button{min-width:92px;min-height:44px}
 </style>
 </head>
 <body>
@@ -328,11 +344,12 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         "Was nicht gemessen werden kann, zählt nicht gegen dich. Die Leitung kann den Wert mit Begründung korrigieren.",
       ]],
       ["Ampel", [
-        "Grün: alles in Ordnung.",
-        "Gelb: Wert unter 75, ein Kriegsangriff in den letzten 7 Tagen verpasst oder eine offene Verwarnung.",
-        "Rot: Wert unter 45, 2 verpasste Kriegsangriffe in 30 Tagen, 2 Raid-Wochenenden ohne Angriff oder ein schwerer Vorfall.",
-        "Grau: neu, abgemeldet oder Wert noch vorläufig.",
-        "Schlechter gilt sofort, besser erst nach 7 Tagen.",
+        "Rot, sobald eines zutrifft: 2 verpasste Kriegsangriffe in 30 Tagen, an 2 der letzten 4 Raid-Wochenenden nicht angegriffen, ein schwerer Vorfall ist offen oder der Wert liegt unter 45.",
+        "Sonst gelb, sobald eines zutrifft: ein Kriegsangriff in den letzten 7 Tagen verpasst, eine offene Verwarnung oder der Wert liegt unter 75.",
+        "Sonst grün.",
+        "Solange der Wert vorläufig ist, färbt er die Ampel nicht. Ohne Versäumnis bleibt sie dann grau.",
+        "Immer grau: neue Mitglieder in der Schonfrist, Abgemeldete und wenn noch zu wenig Daten da sind.",
+        "Eine schlechtere Farbe gilt sofort, eine bessere erst nach 7 Tagen am Stück.",
       ]],
       ["Fair bleiben", [
         "Von normalen Angriffen werden Zeitpunkt, Sterne und Beute erfasst. Für den Wert zählen nur die Tage, nicht Anzahl oder Beute.",
@@ -485,6 +502,7 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
         out.capital = await all("capital", "tag,day").catch(() => []);
         out.chat_log = await all("chat_log", "tag,day,category").catch(() => []);
         out.clan_info = await all("clan_info", "id").catch(() => []);
+        out.spiele = (await sb.rpc("leader_backup")).data;
         return out;
       },
       async insert(t, row) { check(await sb.from(t).insert(row)); },
@@ -1275,10 +1293,11 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 <script>
 /* Leitung: persönliche Links für Mitglieder und Schätzfragen */
 (function (C) {
-  let info = null, error = "", loading = false, shown = null;
+  let info = null, error = "", loading = false, shown = null, fan = null;
   async function load() {
     loading = true; error = "";
     try { info = await C.api.rpc("leader_games"); } catch (e) { error = e.message; }
+    try { fan = await C.api.rpc("leader_fantasy"); } catch { fan = null; }
     loading = false; C.render();
   }
   C.views.zugang = { title: "Mitgliederzugang", render() {
@@ -1287,10 +1306,22 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
       ${shown ? `<div class="card"><h3>Link für ${C.esc(shown.name)}</h3><p style="overflow-wrap:anywhere">${C.esc(shown.link)}</p><p class="mut">Wird nur jetzt angezeigt.</p><button class="p" data-act="copyText" data-text="${C.esc("Dein persönlicher Zugang zur Clanseite (nicht weitergeben): " + shown.link)}">Nachricht kopieren</button></div>` : ""}
       <div class="card scroll" style="margin-top:10px"><table>${C.active().map((m) => { const has = info.codes.includes(m.tag); return `<tr><td>${C.esc(m.name)}<br><span class="mut">${has ? "hat einen Link" : "kein Zugang"}</span></td><td><button data-act="codeMake" data-tag="${C.esc(m.tag)}">${has ? "Neuer Link" : "Link erzeugen"}</button> ${has ? `<button data-act="codeRevoke" data-tag="${C.esc(m.tag)}">${C.armed === "rev" + m.tag ? "Wirklich?" : "Sperren"}</button>` : ""}</td></tr>`; }).join("")}</table></div>
       <h2>Schätzfragen</h2><form class="card row" data-form="quizAdd"><label>Frage<input name="question" placeholder="Wie viele Truppen spenden wir bis Sonntag?" required></label><label>Schätzen bis<input type="date" name="closes" min="${C.day()}" value="${C.day(Date.now() + 2 * C.DAY)}" required></label><button class="p">Stellen</button></form>
-      ${info.quiz.map((q) => `<div class="card" style="margin-top:8px"><b>${C.esc(q.question)}</b><br><span class="mut">bis ${C.dt(q.closes)}${q.answer == null ? "" : ", Ergebnis " + C.num(q.answer)}</span>${q.answer == null ? `<form class="row" data-form="quizSolve" data-id="${q.id}"><label>Richtiges Ergebnis<input type="number" name="answer" min="0" max="2000000000" required></label><button>Auflösen</button></form>` : ""}<p><button data-act="quizDel" data-id="${q.id}">${C.armed === "quiz" + q.id ? "Wirklich löschen?" : "Löschen"}</button></p></div>`).join("")}`;
+      ${info.quiz.map((q) => `<div class="card" style="margin-top:8px"><b>${C.esc(q.question)}</b><br><span class="mut">bis ${C.dt(q.closes)}${q.answer == null ? "" : ", Ergebnis " + C.num(q.answer)}</span>${q.answer == null ? `<form class="row" data-form="quizSolve" data-id="${q.id}"><label>Richtiges Ergebnis<input type="number" name="answer" min="0" max="2000000000" required></label><button>Auflösen</button></form>` : ""}<p><button data-act="quizDel" data-id="${q.id}">${C.armed === "quiz" + q.id ? "Wirklich löschen?" : "Löschen"}</button></p></div>`).join("")}${fantasy()}`;
   } };
+  function fantasy() {
+    if (!fan?.matchdays) return '<h2>Fantasy-Spieltage</h2><p class="mut">Wurde das Fantasy-Update in Supabase ausgeführt?</p>';
+    const state = (d) => (d.void ? "gestrichen" : d.scored ? "gewertet" : "läuft");
+    return `<h2>Fantasy-Spieltage</h2>${fan.matchdays.map((d) => `<div class="card" style="margin-top:8px"><b>${C.esc(d.title)}</b> <span class="mut">${state(d)}</span>
+        ${d.players.length ? `<details><summary>Punkte und Korrektur</summary><ul>${d.players.map((p) => `<li>${C.esc(p.name)}: ${C.num(p.points)}</li>`).join("")}</ul>
+        <form class="row" data-form="fanFix" data-id="${C.esc(d.id)}"><label>Spieler<select name="player">${C.options(d.players.map((p) => [p.tag, p.name]), "")}</select></label><label>Punkte (+/−)<input type="number" name="delta" step="0.5" min="-50" max="50" required></label><label>Begründung<input name="reason" required></label><button>Korrigieren</button></form></details>` : ""}
+        <p class="row"><button data-act="fanVoid" data-id="${C.esc(d.id)}">${C.armed === "fv" + d.id ? "Wirklich?" : d.void ? "Wieder werten" : "Streichen"}</button><button data-act="fanRe" data-id="${C.esc(d.id)}">Neu berechnen</button></p></div>`).join("") || '<p class="mut">Noch kein Spieltag. Er entsteht, sobald ein Krieg oder Raid beginnt.</p>'}
+      ${fan.log.length ? `<h3 style="margin-top:12px">Korrekturen</h3><div class="card"><ul>${fan.log.map((l) => `<li>${C.esc(l.by_name)}: ${C.esc(l.name)} ${l.delta > 0 ? "+" : ""}${C.num(l.delta)} (${C.esc(l.title)}): ${C.esc(l.reason)}</li>`).join("")}</ul></div>` : ""}`;
+  }
   const run = async (fn) => { try { await fn(); await load(); } catch (e) { C.toast(e.message); } };
   C.actions.codeReload = load;
+  C.actions.fanVoid = (b) => { if (C.confirm("fv" + b.dataset.id)) run(() => C.api.rpc("fantasy_void", { p_md: b.dataset.id })); };
+  C.actions.fanRe = (b) => run(() => C.api.rpc("fantasy_recompute", { p_md: b.dataset.id }));
+  C.forms.fanFix = (v, f) => run(() => C.api.rpc("fantasy_correct", { p_md: f.dataset.id, p_player: v.player, p_delta: Number(v.delta), p_reason: v.reason }));
   C.actions.codeMake = (b) => run(async () => {
     const code = await C.api.rpc("make_code", { p_tag: b.dataset.tag });
     shown = { name: C.member(b.dataset.tag).name, link: new URL("mitglied.html", location.href.split("#")[0].split("?")[0]).href + "#code=" + code };
@@ -1304,9 +1335,44 @@ window.CCC = { views: {}, actions: {}, forms: {}, changes: {}, data: null, api: 
 
 </script>
 <script>
+/* Wochenrückblick für die Mitgliederseite: Entwurf aus echten Daten, die Leitung bearbeitet und gibt frei. */
+(function (C) {
+  let list = null, draft = null, error = "", loading = false;
+  async function load() {
+    loading = true; error = "";
+    try { const r = await C.api.rpc("leader_recap_get"); list = Array.isArray(r) ? r : []; } catch (e) { error = e.message; }
+    loading = false; C.render();
+  }
+  C.views.rueckblick = { title: "Rückblick", render() {
+    if (!list) { if (!loading && !error) setTimeout(load); return `<h2>Wochenrückblick</h2>${error ? `<p class="bad">${C.esc(error)}</p><p class="mut">Wurde das neueste Datenbank-Update ausgeführt?</p><p><button data-act="recapReload">Noch einmal</button></p>` : "<p>Lädt …</p>"}`; }
+    return `<h2>Wochenrückblick</h2><p class="mut">Erst nach der Freigabe sehen ihn die Mitglieder. Bitte keine privaten Dinge oder Kritik an Einzelnen hineinschreiben.</p>
+      <p><button class="p" data-act="recapDraft">Entwurf aus den Daten erstellen</button></p>
+      ${draft ? `<form class="card" data-form="recapSave"><label>Text (eine Zeile je Punkt)<textarea name="body" rows="9" required>${C.esc(draft.body)}</textarea></label>
+        <label class="inline"><input type="checkbox" name="publish" ${draft.published ? "checked" : ""}>Für Mitglieder freigeben</label><p><button class="p">Speichern</button></p></form>` : ""}
+      <h2>Gespeichert</h2>${list.map((r, i) => `<div class="card" style="margin-top:8px"><b>Woche ab ${C.dt(r.week)}</b> <span class="mut">${r.published ? "freigegeben" : "Entwurf"}</span>${r.body.split("\n").map((l) => `<br>${C.esc(l)}`).join("")}<p><button data-act="recapEdit" data-i="${i}">Bearbeiten</button></p></div>`).join("") || '<p class="mut">Noch nichts.</p>'}`;
+  } };
+  C.actions.recapReload = load;
+  C.actions.recapEdit = (b) => { const r = list[+b.dataset.i]; draft = { week: r.week, body: r.body, mentioned: r.mentioned, published: r.published }; C.render(); scrollTo(0, 0); };
+  C.actions.recapDraft = async () => {
+    try {
+      const d = await C.api.rpc("leader_recap_draft");
+      if (!d?.lines?.length) return C.toast("In den letzten 7 Tagen gibt es noch nichts zu berichten.");
+      draft = { week: d.week, body: d.lines.join("\n"), mentioned: d.mentioned, published: false }; C.render();
+    } catch (e) { C.toast(e.message); }
+  };
+  C.forms.recapSave = async (v) => {
+    try {
+      await C.api.rpc("leader_recap_save", { p_week: draft.week, p_body: v.body, p_mentioned: draft.mentioned, p_publish: v.publish === "on" });
+      draft = null; await load(); C.toast(v.publish === "on" ? "Freigegeben." : "Als Entwurf gespeichert.");
+    } catch (e) { C.toast(e.message); }
+  };
+})(window.CCC);
+
+</script>
+<script>
 /* Start, Navigation und Ereignisse */
 (function (C) {
-  const GROUPS = [["Start", ["dashboard", "statistik"]], ["Mitglieder", ["mitglieder", "vergleich", "bewerber"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht"]],
+  const GROUPS = [["Start", ["dashboard", "statistik"]], ["Mitglieder", ["mitglieder", "vergleich", "bewerber"]], ["Kriege", ["krieg"]], ["Aktivität", ["zeitstrahl", "angriffe", "vorfaelle", "bericht", "rueckblick"]],
     ["Spiele", ["spiele", "tipp"]], ["Einstellungen", ["verwaltung", "zugang", "regeln", "backup"]]];
   C.render = () => {
     if (!C.data) return;
